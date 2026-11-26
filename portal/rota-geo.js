@@ -55,7 +55,7 @@ const O=ordena(C);let t=480,km=0;
 O.forEach((c,i)=>{if(i){const q=O[i-1],d=q.xy&&c.xy?hav(q.xy,c.xy)*1.35:0;km+=d;t+=svc(q)+(q.xy&&c.xy?d/25*60:8)}c.rn=i+1;c.eta=t;c.its.forEach(r=>{r.rn=i+1;r.eta=t})});
 out.set(k,{nome:S[0].nome||k,rows:O,km,fim:O.length?t+svc(O[O.length-1]):480,nl:S.length})}
 if(PEND.size)busca();return out}
-const COR=['#002060','#f86800','#11834e','#c62828','#7b1fa2','#0277bd','#8d6e00','#d81b60','#00838f','#5d4037','#455a64','#6a8f00'];
+const COR=['#2A3280','#BE1E2D','#11834e','#c62828','#7b1fa2','#0277bd','#8d6e00','#d81b60','#00838f','#5d4037','#455a64','#6a8f00'];
 /** Desenha as rotas de `keys` no mapa Leaflet; devolve o HTML do resumo e quantas paradas ainda não têm posição. */
 function desenha(L,map,layer,groups,keys){layer.clearLayers();const b=[];let falta=0,res='';
 keys.forEach((k,i)=>{const o=groups.get(k);if(!o)return;const cor=COR[i%COR.length],pts=o.rows.filter(c=>c.xy);falta+=o.rows.length-pts.length;

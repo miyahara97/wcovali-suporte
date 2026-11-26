@@ -1,5 +1,5 @@
 (()=>{
-const REPO='getlogtransp-rgb/getlogtransp-rgb.github.io',S_KEY='getlog_sessao',GH_KEY='getlog_gh',PONTO_KEY='getlog_ponto',CONS_KEY='getlog_consent';
+const REPO='miyahara97/wcovali-suporte',S_KEY='getlog_sessao',GH_KEY='getlog_gh',PONTO_KEY='getlog_ponto',CONS_KEY='getlog_consent';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b2u=b=>{const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 const u2b=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
@@ -72,7 +72,7 @@ SESS={...ME,k:await wrapSess(raw),exp:x.exp||fimDoDia(),pwEm:usr.pwEm||'',av:x.a
 if(ME.role==='fornecedor'){location.replace('/cliente/');return}
 await loadShared();GL_API.setToken(CFG.driveToken||'');$('#login').hidden=true;$('#app').hidden=false;$('#boot')?.remove();
 if(SESS.troca){BLOQ=true;$('#app').innerHTML='';await trocarSenha(true);BLOQ=false;SESS.troca=false;sessSet(SESS)}
-document.title='Portal | GETLOG Transportes';shell();popupAvisos();vigiar();pontoSave(pontoAll());
+document.title='Portal | WCovali Transportes';shell();popupAvisos();vigiar();pontoSave(pontoAll());
 }
 // Encerra a sessão (saída, revogação ou senha redefinida) recarregando a página: nada do estado anterior sobrevive.
 function encerrar(motivo){sessDel();try{if(motivo)sessionStorage.setItem('getlog_msg',motivo)}catch(e){}location.replace('/portal/')}
@@ -135,7 +135,7 @@ const can=v=>accDe(ME.role).includes(v);
 function shell(){
 const groups=NAV.map(([g,items])=>{const it=items.filter(([v])=>can(v));if(!it.length)return '';return `<h5>${g}</h5>`+it.map(([v,l])=>`<button data-view="${v}" title="${l}">${IC[v]}<span>${l}</span>${v==='app'?'<span class="badge">Em breve</span>':v==='financeiro'?'<span class="badge">Em desenv.</span>':''}</button>`).join('')}).join('');
 const mob=accDe(ME.role).filter(v=>SHORT[v]&&!['equipe','financeiro'].includes(v)).slice(0,4);
-$('#app').innerHTML=`<div class="app"><aside class="side" aria-label="Menu do portal"><a class="logo-chip" href="/"><img src="/assets/logo-getlog.webp" alt="GETLOG Transportes" width="88" height="36"></a><nav class="side-nav">${groups}</nav>
+$('#app').innerHTML=`<div class="app"><aside class="side" aria-label="Menu do portal"><a class="logo-chip" href="/"><img src="/assets/logo-wcovali.webp" alt="WCovali Transportes" width="45" height="46"></a><nav class="side-nav">${groups}</nav>
 <div class="who"><b>${esc(ME.name)}</b><span>${ROLE_LBL[ME.role]}</span><div class="row"><button type="button" id="ttel">Meu telefone</button><button type="button" id="tsenha">Trocar senha</button><button class="out" id="sair" type="button">Sair</button></div></div></aside>
 <button type="button" class="side-tg" id="sidetg" aria-label="Ocultar/mostrar menu">‹</button><div class="scrim" id="scrim"></div><main class="main" id="main"></main>
 <nav class="bnav" aria-label="Navegação rápida">${mob.map(v=>`<button data-view="${v}">${IC[v]}<span>${SHORT[v]}</span></button>`).join('')}<button id="more" aria-label="Abrir menu">${IC.menu}<span>Menu</span></button></nav></div>`;
@@ -447,7 +447,7 @@ VIEWS.rotas=()=>{window.GETLOG_USUARIO=ME.name;window.GETLOG_ROTAS={api:CFG.rota
     f.style.height=Math.max(320,Math.floor(vh-top-nh))+'px'};
   fit();setTimeout(fit,150);addEventListener('resize',fit);addEventListener('orientationchange',fit);};
 VIEWS.perf=()=>{M().innerHTML=`<div class="perf-wrap"><iframe src="/portal/performance.html?v=51" title="Performance de coleta" id="pf"></iframe></div>`};
-const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#9a6324','#469990','#800000','#808000','#000075','#bfef45','#dcbeff','#fabed4','#ffd8b1','#aaffc3','#a9a9a9'];
+const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#9a6324','#469990','#800000','#808000','#000075','#bfef45','#dcbeff','#fabed4','#F7C3C8','#aaffc3','#a9a9a9'];
 const loadOnce=(()=>{const c={};return u=>c[u]||(c[u]=new Promise((ok,no)=>{const e=u.endsWith('.css')?Object.assign(document.createElement('link'),{rel:'stylesheet',href:u}):Object.assign(document.createElement('script'),{src:u});e.onload=ok;e.onerror=no;document.head.appendChild(e)}))})();
 const GEO_KEY='getlog_geo';let GEO={};try{GEO=JSON.parse(localStorage.getItem(GEO_KEY))||{}}catch(e){}
 let geoQ=Promise.resolve();

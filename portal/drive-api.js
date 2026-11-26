@@ -2,7 +2,7 @@
 // reaproveita a do portal, então cada arquivo é baixado uma única vez e só de novo quando muda no Drive.
 (()=>{
 try{if(window.parent!==window&&window.parent.GL_API){window.GL_API=window.parent.GL_API;return}}catch(e){}
-const URL_API='https://script.google.com/macros/s/AKfycbzBrdB2u8IlJJ0o9OclHWPcpA3JUi8n5D_ebIkZ6Kzagwt01zmvsaHU50PrA2C9MzCwdA/exec';
+const URL_API='https://script.google.com/macros/s/SEU_ID_AQUI/exec';
 const C=()=>window.GL_CORE;
 const sess=()=>{try{return JSON.parse(localStorage.getItem('getlog_sessao')||sessionStorage.getItem('getlog_sessao'))}catch(e){return null}};
 // Token do script do Drive (guardado criptografado no config do portal; só existe depois do login).
@@ -54,5 +54,5 @@ function programar(){clearTimeout(TMR);if(!SUBS.size||document.hidden)return;con
 TMR=setTimeout(verificar,falta>0?Math.min(falta+60000,6*3600000):(a.estado==='atrasada'?5:2)*60000)}
 const assinar=f=>{SUBS.add(f);if(LISTA)LISTA.then(L=>{if(!ULT){ULT=ultimaMod(L)}const m=PEND;PEND=[];try{f(estado(),m)}catch(e){}});else lista().then(L=>{ULT=ultimaMod(L);avisar([])});programar();return ()=>{SUBS.delete(f);if(!SUBS.size)clearTimeout(TMR)}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(TMR);return}if(!SUBS.size)return;const a=C().agenda(ULT);if(a.estado!=='prevista'||Date.now()-LISTA_EM>15*60000)verificar();else programar()});
-window.GL_API={listaCol,col,setToken:t=>{TOKEN=t||''},lista,dia,geral,pool,ordem,verificar,assinar,estado,PASTA_COLETADOS:'https://drive.google.com/drive/folders/1ZiJ-SJaMvL_qJIiYQdLxZWVhR-2Aan_A'};
+window.GL_API={listaCol,col,setToken:t=>{TOKEN=t||''},lista,dia,geral,pool,ordem,verificar,assinar,estado,PASTA_COLETADOS:'https://drive.google.com/drive/folders/SEU_ID_AQUI'};
 })();
