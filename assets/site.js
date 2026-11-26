@@ -4,8 +4,8 @@ const onScroll=()=>h&&h.classList.toggle('scrolled',scrollY>8);
 addEventListener('scroll',onScroll,{passive:true});onScroll();
 const t=document.querySelector('.menu-toggle'),m=document.getElementById('menu');
 if(t&&m)t.addEventListener('click',()=>{const o=m.classList.toggle('open');t.setAttribute('aria-expanded',o)});
-const WA='5511989141009';
-const send=(lines)=>{const txt=lines.filter(Boolean).join('\n');open('https://wa.me/'+WA+'?text='+encodeURIComponent(txt),'_blank','noopener')};
+const WA='5511970134703';
+const send=(lines,num)=>{const txt=lines.filter(Boolean).join('\n').slice(0,1500);open('https://wa.me/'+(/^\d{10,15}$/.test(num||'')?num:WA)+'?text='+encodeURIComponent(txt),'_blank','noopener')};
 document.querySelectorAll('form[data-wa]').forEach(f=>{
 f.addEventListener('submit',e=>{
 e.preventDefault();
@@ -13,7 +13,7 @@ if(!f.reportValidity())return;
 const d=new FormData(f);const title=f.dataset.wa;
 const lines=[title,''];
 f.querySelectorAll('[name]').forEach(el=>{if(el.type==='checkbox'||el.closest('[hidden]'))return;const v=(d.get(el.name)||'').toString().trim();if(v){const lb=f.querySelector('label[for="'+el.id+'"]');lines.push((lb?lb.textContent:el.name)+': '+v)}});
-send(lines);
+send(lines,f.dataset.num);
 });
 });
 const tabs=document.querySelectorAll('[role=tab]');

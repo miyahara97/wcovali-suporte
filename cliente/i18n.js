@@ -9,7 +9,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if
 document.documentElement.lang=L==='zh'?'zh-CN':'pt-BR';
 if(L!=='zh')return;
 const D={
-'Acompanhamento de coletas':'揽收跟踪','Área exclusiva para clientes GETLOG.':'GETLOG 客户专属区域','Usuário':'用户名','Senha':'密码','Entrar':'登录','Verificando...':'验证中…',
+'Acompanhamento de coletas':'揽收跟踪','Área exclusiva para clientes WCovali.':'WCovali 客户专属区域','Usuário':'用户名','Senha':'密码','Entrar':'登录','Verificando...':'验证中…',
 'Usuário ou senha incorretos.':'用户名或密码错误。','Mostrar senha':'显示密码','Ocultar senha':'隐藏密码','Crie sua senha':'设置新密码','Nova senha':'新密码','Repita a nova senha':'再次输入新密码','Salvar senha':'保存密码','Salvando...':'保存中…',
 'Primeiro acesso (ou senha redefinida). Crie uma senha pessoal para continuar.':'首次登录（或密码已重置），请设置个人密码后继续。','As duas senhas não são iguais.':'两次输入的密码不一致。',
 'Fale conosco':'联系我们','Sair':'退出','Atualizar':'刷新','Como usar':'使用说明','Conectando ao Drive...':'正在连接数据…',
@@ -36,7 +36,7 @@ const D={
 'Escolha o dia ou o intervalo: hoje, semana, mês ou datas no calendário.':'选择日期或时间段：今天、本周、本月，或在日历中选择。',
 'Um clique mostra só os sellers T4 e T5 em toda a tela.':'一键只显示 T4 和 T5 商家。','Região, motorista, status, visita… Cada menu tem pesquisa e aceita vários itens.':'区域、司机、状态、拜访…每个菜单都可搜索并多选。',
 '% de coleta e de visita. Clique nos cartões para filtrar a lista.':'揽收率和拜访率。点击卡片可筛选明细。','Resultado de cada grupo. Clique no cartão para ver só ele.':'T4/T5 商家汇总结果，点击卡片只看该组。',
-'Passe o mouse (ou toque) nas colunas para ver todos os números.':'鼠标悬停（或点击）柱形查看全部数据。','Baixa a lista filtrada em planilha.':'将筛选后的明细下载为表格。','Fala direto com a GETLOG no WhatsApp.':'通过 WhatsApp 直接联系 GETLOG。',
+'Passe o mouse (ou toque) nas colunas para ver todos os números.':'鼠标悬停（或点击）柱形查看全部数据。','Baixa a lista filtrada em planilha.':'将筛选后的明细下载为表格。','Fala direto com a WCovali no WhatsApp.':'通过 WhatsApp 直接联系 WCovali。',
 'Buscar os dados mais recentes do Drive':'获取最新数据','Clique para ver só T4 e T5':'点击只看 T4 和 T5','Alternar tema claro ou escuro':'切换浅色/深色模式','Tema claro / escuro':'浅色/深色模式'};
 const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const R=[
@@ -55,7 +55,7 @@ const R=[
 [/^(.+) pac\.$/,'$1 件'],[/^(.+) pacotes$/,'$1 件'],[/^(.+) sellers$/,'$1 商家'],
 [/^Alguns dias não carregaram \((\d+)\)\. Tente atualizar\.$/,'有 $1 天数据未加载，请刷新。'],
 [/^A conexão está muito lenta\. Aguarde ou $/,'网络非常慢，请稍候或'],[/^Não foi possível carregar: internet lenta ou instável\. $/,'无法加载：网络较慢或不稳定。'],[/^Você está sem internet\. $/,'当前无网络。'],
-[/^Coletas (.+)$/,'$1 揽收看板'],[/^Próxima: (.+?)( · processando| · aguardando)?$/,(m,a,b)=>'下次更新：'+a.replace('amanhã','明天').replace('ontem','昨天')+(b?(b.includes('processando')?' · 处理中':' · 等待中'):'')],[/^© (\d{4}) GETLOG Transportes · Todos os direitos reservados$/,'© $1 GETLOG Transportes · 版权所有'],[/^Muitas tentativas\. Tente de novo em (\d+) min\.$/,'尝试次数过多，请 $1 分钟后再试。'],[/^Semana$/,'周']];
+[/^Coletas (.+)$/,'$1 揽收看板'],[/^Próxima: (.+?)( · processando| · aguardando)?$/,(m,a,b)=>'下次更新：'+a.replace('amanhã','明天').replace('ontem','昨天')+(b?(b.includes('processando')?' · 处理中':' · 等待中'):'')],[/^© (\d{4}) WCovali Transportes · Todos os direitos reservados$/,'© $1 WCovali Transportes · 版权所有'],[/^Muitas tentativas\. Tente de novo em (\d+) min\.$/,'尝试次数过多，请 $1 分钟后再试。'],[/^Semana$/,'周']];
 // Dica dos gráficos (várias linhas).
 const RT=[[/^Previsto: (.+) pacotes$/,'预计：$1 件'],[/^Coletado: (.+) pacotes$/,'已揽收：$1 件'],[/^Coleta: (.+)$/,'揽收率：$1'],[/^Visita: (.+)$/,'拜访率：$1'],
 [/^Sellers: (.+) · visitados (.+) \((.+)\)$/,'商家：$1 · 已拜访 $2（$3）'],[/^Semana (.+) a (.+)$/,'周 $1 至 $2'],[/^vs\. semana anterior: (.) (.+) p\.p\.$/,'较上周：$1 $2 个百分点'],
@@ -69,7 +69,7 @@ if(n.nodeType!==1)return;for(const a of ATT)if(n.hasAttribute(a)){const v=n.getA
 if(n.hasAttribute('data-t')){const v=n.getAttribute('data-t'),w=trT(v);if(w!==v)n.setAttribute('data-t',w)}
 for(const c of n.childNodes)no(c)};
 let ocup=false;const mo=new MutationObserver(ms=>{if(ocup)return;ocup=true;try{for(const m of ms){if(m.type==='characterData')no(m.target);else if(m.type==='attributes')no(m.target);else m.addedNodes.forEach(no)}}finally{ocup=false;mo.takeRecords()}});
-const ini=()=>{no(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','title','aria-label','data-t']});document.title='GETLOG · 揽收跟踪'};
+const ini=()=>{no(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','title','aria-label','data-t']});document.title='WCovali · 揽收跟踪'};
 // Tooltip interna (mostrada com textContent) também passa pela tradução.
 window.GL_TR=trT;
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',ini):ini();
