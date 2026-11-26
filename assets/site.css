@@ -91,9 +91,9 @@ p{margin:0}
 .stats b{display:block;font-family:var(--display);font-size:1.75rem;font-weight:800;letter-spacing:-.01em}
 .stats span{font-size:.88rem;color:#b9c7e6}
 
-.section{padding:96px 0}
+.section{padding:72px 0}
 .section.soft{background:var(--soft)}
-.section-head{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:end;margin-bottom:44px}
+.section-head{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:end;margin-bottom:32px}
 .section-head p{color:var(--slate)}
 .logos{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
 .logo-tile{display:flex;align-items:center;gap:12px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--radius-m);background:#fff;font-weight:700;color:var(--ink);font-size:.95rem}
@@ -196,7 +196,7 @@ p{margin:0}
 .menu{inset:72px 0 auto 0}
 .brand img{height:52px}
 .hero{padding:44px 0 56px}
-.section{padding:64px 0}
+.section{padding:48px 0}
 .stats ul{grid-template-columns:1fr 1fr}
 .stats li{border-left:0;padding:18px 0}
 .fleet,.logos{grid-template-columns:1fr 1fr}
@@ -265,7 +265,7 @@ p{margin:0}
 .site-header{view-transition-name:cabecalho}
 ::view-transition-old(root){animation:vt-out .22s ease both}::view-transition-new(root){animation:vt-in .32s cubic-bezier(.2,.7,.2,1) both}
 @keyframes vt-out{to{opacity:0;transform:translateY(-6px)}}@keyframes vt-in{from{opacity:0;transform:translateY(10px)}}
-@keyframes rv{from{opacity:.5;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes rv{from{opacity:.9;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @supports (animation-timeline:view()){
 .cards .card,.steps li,.section-head,.faq details,.portal-link,.cta{animation:rv linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
@@ -374,3 +374,43 @@ p{margin:0}
 @media (prefers-reduced-motion:reduce){.hero-slider .bg{animation:none;transition:none}.hero-slider .slide{transition:none}}
 .hero.hero-slider{padding:56px 0 190px}
 @media (max-width:900px){.hero.hero-slider{padding:40px 0 250px;min-height:0}}
+
+/* ===== v10: hero com van vetorial, faixa de valores fora do hero, espacos menores ===== */
+.hero.hero-slider{padding:48px 0 104px;min-height:0;display:block}
+.hs-grid{position:relative;z-index:2;display:grid;grid-template-columns:1.02fr .98fr;gap:20px;align-items:center}
+.hs-copy{display:grid;min-width:0}
+.hero-slider .slide{grid-area:1/1}
+.hs-ctrl{margin-top:26px}
+.hs-van{position:relative}
+.van{width:100%;height:auto;display:block;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35));animation:bob 5s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.van .road{animation:road 1.1s linear infinite}@keyframes road{to{stroke-dashoffset:-52}}
+.van .sl line{animation:sl 1.4s linear infinite}.van .sl line:nth-child(2){animation-delay:-.5s}.van .sl line:nth-child(3){animation-delay:-.9s}
+@keyframes sl{from{transform:translateX(-30px);opacity:0}30%{opacity:.9}to{transform:translateX(30px);opacity:0}}
+.van .whl{animation:whl .9s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes whl{to{transform:rotate(360deg)}}
+.van .beam{animation:beam 2.4s ease-in-out infinite}@keyframes beam{50%{opacity:.55}}
+.hero-slider[data-i="1"] .van{transform:translateX(-10px)}
+.pillars{position:relative;left:auto;right:auto;bottom:auto;transform:none;margin-top:-58px;z-index:5}
+.after-hero{padding-top:56px}
+/* frota em faixa larga, foto sem ampliar */
+.fleet-photo{margin:0}.fleet-photo img{width:100%;height:auto;aspect-ratio:2502/736;object-fit:cover;object-position:50% 50%;display:block}
+.fleet-photo{animation:none!important;clip-path:none!important}
+.fleet-photo::after{background:linear-gradient(0deg,rgba(28,34,96,.85),rgba(28,34,96,0) 55%)}
+.fleet-photo figcaption{left:clamp(14px,3vw,34px);right:clamp(14px,3vw,34px);bottom:clamp(12px,2.4vw,28px)}
+.fleet-photo .hp-chips{margin-left:auto}
+.fleet-photo .hp-chips li{font-size:.78rem}
+/* clientes: sem barra de rolagem; movimento reduzido vira grade */
+.client{height:76px;padding:0 30px}.cl-n{font-size:1.02rem}
+@media (prefers-reduced-motion:reduce){.marq{overflow:visible;mask-image:none;-webkit-mask-image:none}.marq .track{flex-wrap:wrap;justify-content:center;animation:none!important;min-width:0;gap:12px}.marq .track[aria-hidden]{display:none}.van,.van *{animation:none!important}}
+@media (max-width:900px){.hs-grid{grid-template-columns:1fr}.hs-van{max-width:520px;margin-inline:auto}.hero.hero-slider{padding:32px 0 90px}.fleet-photo img{aspect-ratio:2.1/1}.fleet-photo .hp-chips{display:none}.pillars{margin-top:-50px}.after-hero{padding-top:40px}}
+@media (max-width:520px){.pillars li{padding:14px 18px}}
+.contact-split{grid-template-columns:.8fr 1.2fr;align-items:start}@media (max-width:900px){.contact-split{grid-template-columns:minmax(0,1fr)}}
+
+/* v11: foto real da frota na abertura (recorte nítido, sem ampliar) */
+.hs-photo{margin:0;position:relative;aspect-ratio:1.55;border-radius:22px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12)}
+.hs-photo img{width:100%;height:100%;object-fit:cover;object-position:100% 50%;display:block;animation:pan 16s ease-in-out infinite alternate}
+@keyframes pan{from{object-position:100% 50%}to{object-position:72% 50%}}
+.hs-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,15,51,.55),transparent 35%),linear-gradient(0deg,rgba(10,15,51,.5),transparent 40%);pointer-events:none}
+.hero-slider[data-i="1"] .hs-photo img,.hero-slider[data-i="2"] .hs-photo img{animation-play-state:running}
+@media (prefers-reduced-motion:reduce){.hs-photo img{animation:none}}
+@media (max-width:900px){.hs-photo{aspect-ratio:1.9;max-width:560px;margin-inline:auto}}

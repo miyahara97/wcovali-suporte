@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '9'
+V = '11'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -140,8 +140,8 @@ CLIENTES = [('Marisa', None), ('TikTok', TT), ('SHEIN', None), ('Nuvemshop', Non
 tiles = ''.join(cli_tile(n, v) for n, v in CLIENTES)
 CHIPS = ''.join(f'<a href="/servicos/{i}/">{t}</a>' for i, t, _, _ in SERV)
 CYC = ''.join(f'<li>{t}</li>' for _, t, _, _ in SERV + SERV[:1])
-home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescription="carrossel" aria-label="Destaques da WCOVALI"><img class="bg" src="/assets/frota.webp" alt="" width="2502" height="736" fetchpriority="high" decoding="async"><div class="shade"></div><canvas id="net" data-dark="1" aria-hidden="true"></canvas>
-<div class="wrap hs-wrap">
+home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescription="carrossel" aria-label="Destaques da WCOVALI"><canvas id="net" data-dark="1" aria-hidden="true"></canvas>
+<div class="wrap hs-grid"><div class="hs-copy">
 <div class="slide on" role="group" aria-roledescription="slide" aria-label="1 de 3">
 <div class="kicker">TRANSPORTADORA PARA E-COMMERCE</div>
 <h1><span class="h-a">Logística ágil</span><span class="h-b" aria-hidden="true">em <span class="cycle"><ul>{CYC}</ul></span></span><span class="sr">em carga fracionada, cargas fechadas, Middle Mile, Last Mile, Line Haul e Entregas Full</span></h1>
@@ -163,8 +163,10 @@ home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescriptio
 </div>
 <div class="hs-ctrl"><button type="button" class="hs-prev" aria-label="Slide anterior">‹</button><span class="hs-dots"><button type="button" aria-label="Ir para o slide 1" aria-current="true"></button><button type="button" aria-label="Ir para o slide 2"></button><button type="button" aria-label="Ir para o slide 3"></button></span><button type="button" class="hs-next" aria-label="Próximo slide">›</button></div>
 </div>
-<div class="wrap pillars"><ul>{''.join(f'<li><b>{t}</b><span>{d}</span></li>' for t, d in VAL)}</ul></div>
+<figure class="hs-photo"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" fetchpriority="high" decoding="async"></figure></div>
 </section>
+<div class="wrap pillars"><ul>{''.join(f'<li><b>{t}</b><span>{d}</span></li>' for t, d in VAL)}</ul></div>
+
 <section class="section after-hero" id="solucao"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSA SOLUÇÃO</div><h2>Da coleta à entrega, com rastreio</h2></div><p>Um fluxo simples e acompanhado em cada etapa.</p></div>
 <ol class="steps">
@@ -178,12 +180,9 @@ home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescriptio
 <div class="section-head"><div><div class="kicker">QUEM CONFIA NA WCOVALI</div><h2>Clientes e parceiros</h2></div><p>Marcas e plataformas do comércio digital que contam com a nossa operação.</p></div></div>
 <div class="marq" aria-label="Clientes e parceiros"><ul class="track">{tiles}</ul><ul class="track" aria-hidden="true">{tiles}</ul></div>
 </section>
-<section class="section" id="frota"><div class="wrap split fleet-split">
-<div><div class="kicker">FROTA PRÓPRIA</div><h2>Veículos próprios, identificados e sob controle.</h2>
-<p class="lead" style="margin-top:14px">Contamos com veículos próprios para garantir mais controle, agilidade e qualidade nas entregas em toda São Paulo, além de motoristas agregados.</p>
-<ul class="feature-list"><li>Atendimento em todas as regiões da capital</li><li>Rastreio da coleta à entrega</li><li>Equipe identificada e treinada</li></ul>
-<div class="actions"><a class="btn btn-primary" href="/trabalhe-conosco/">Agregue seu veículo {ARROW}</a></div></div>
-<figure class="fleet-photo"><img src="/assets/frota-1200.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" loading="lazy" decoding="async"><figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span></figcaption></figure>
+<section class="section" id="frota"><div class="wrap">
+<div class="section-head"><div><div class="kicker">FROTA PRÓPRIA</div><h2>Veículos próprios, identificados e sob controle.</h2></div><div><p class="lead">Contamos com veículos próprios para garantir mais controle, agilidade e qualidade nas entregas em toda São Paulo, além de motoristas agregados.</p><div class="actions"><a class="btn btn-primary" href="/trabalhe-conosco/">Agregue seu veículo {ARROW}</a></div></div></div>
+<figure class="fleet-photo"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" loading="lazy" decoding="async"><figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span><ul class="hp-chips"><li>Todas as regiões da capital</li><li>Rastreio da coleta à entrega</li><li>Equipe identificada</li></ul></figcaption></figure>
 </div></section>
 <section class="section soft" id="solucoes"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSAS SOLUÇÕES</div><h2>O parceiro ideal para qualquer necessidade em logística</h2></div><p>Do pequeno lote à operação completa de e-commerce.</p></div>
@@ -243,7 +242,7 @@ def reframe(path, cur, title, desc, subs):
 
 # contato: reescrito (campos do site atual da WCovali + dados de empresa)
 opts = ''.join(f'<option>{t}</option>' for _, t, _, _ in SERV)
-contato = hero('FALE CONOSCO', 'Vamos conversar!', 'Entender sua necessidade é o primeiro passo para uma entrega eficiente. Faça sua cotação agora pelo WhatsApp.') + f'''<section class="section"><div class="wrap split" style="align-items:start;grid-template-columns:.8fr 1.2fr">
+contato = hero('FALE CONOSCO', 'Vamos conversar!', 'Entender sua necessidade é o primeiro passo para uma entrega eficiente. Faça sua cotação agora pelo WhatsApp.') + f'''<section class="section"><div class="wrap split contact-split">
 <div class="contact-side"><div><div class="kicker">ATENDIMENTO</div><h2>Agilidade, segurança e compromisso.</h2><p class="lead" style="margin-top:14px">A WCovali Transportes está pronta para atender você.</p></div>
 <div class="contact-item"><small>Cotação e WhatsApp</small><a href="{wa(WA_COT,'COTAÇÃO')}" target="_blank" rel="noopener">(11) 4610-1071</a><a href="{WA_URL}" target="_blank" rel="noopener">(11) 97013-4703</a></div>
 <div class="contact-item"><small>E-mail</small><a href="mailto:{EMAIL}">{EMAIL}</a></div>

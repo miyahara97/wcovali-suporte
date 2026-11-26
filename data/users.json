@@ -3,6 +3,20 @@
   "iter": 310000,
   "users": [
     {
+      "login": "rmiyahara",
+      "role": "admin",
+      "active": true,
+      "salt": "lTpxzZafAA15UCOjp3d+sQ==",
+      "iv": "xj3W/3AvIpRJndGj",
+      "key": "KprgQQJCgBI4KdETNqaC74YIU6W2q2veGqdX8/auwAwmUtuaiGA5A5QvVbzSs91z",
+      "p": {
+        "iv": "3HEFKOuZ92hpTJcy",
+        "ct": "sTa/4ff3Tlkqjt3QWk14fwHYfQa9Vnlw6b+m4+aXIJCZy0QrE6uscjnA2WIaoXpwDyPGlk+68rcGmQVhnjwZt6YBB/6EyBy7LfzOEUhvZQtde1p/fXyY9pyzFQoHBfx+1jjf76azQpk="
+      },
+      "created": "2026-11-26T18:21:14.913Z",
+      "_troca": false
+    },
+    {
       "login": "admin.exemplo",
       "role": "admin",
       "active": true,

@@ -16,7 +16,7 @@ async function abre(raw,o){const k=await crypto.subtle.importKey('raw',raw,{name
 // Proteção contra tentativa de senha: após 5 erros, bloqueia o login neste aparelho por alguns minutos.
 const TRV='getlog_cli_trv',trv=()=>{try{return JSON.parse(localStorage.getItem(TRV))||{n:0,ate:0}}catch(e){return {n:0,ate:0}}},trvSet=o=>{try{localStorage.setItem(TRV,JSON.stringify(o))}catch(e){}};
 $('#f').addEventListener('submit',async e=>{e.preventDefault();const m=$('#m'),go=$('#go');const tv=trv();if(tv.ate>Date.now()){m.textContent='Muitas tentativas. Tente de novo em '+Math.ceil((tv.ate-Date.now())/60000)+' min.';return}m.textContent='';go.disabled=true;go.textContent='Verificando...';
-let D,u,raw,p;try{D=await db();u=D.users.find(x=>x.login===norm($('#u').value));if(!u||u.role!=='fornecedor'||u.active===false)throw 0;if(!u.ck){m.textContent='Seu acesso está sendo atualizado por segurança. Fale com a WCOVALI.';go.disabled=false;go.textContent='Entrar';return}
+let D,u,raw,p;try{D=await db();u=D.users.find(x=>x.login===norm($('#u').value));if(!u||!['fornecedor','admin'].includes(u.role)||u.active===false)throw 0;if(u.role==='fornecedor'&&!u.ck){m.textContent='Seu acesso está sendo atualizado por segurança. Fale com a WCOVALI.';go.disabled=false;go.textContent='Entrar';return}
 const pw=$('#p').value;const abreW=async w=>{try{const k=await kek(pw,b2u(w.salt),D.iter);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(w.iv)},k,b2u(w.key)))}catch(e){return null}};
 // Senha pessoal (criada pelo próprio usuário) fica no servidor do ponto; a do site só vale se for mais nova. Igual ao portal.
 // Cliente usa só a chave própria dos clientes (definida pelo admin no site); nada do servidor do ponto.
@@ -29,7 +29,7 @@ $('#eye').onclick=()=>{const i=$('#p'),v=i.type==='password';i.type=v?'text':'pa
 let s=null;try{s=JSON.parse(sessionStorage.getItem(S_KEY))}catch(e){}// Já logado: abre o painel na hora (sem piscar a tela de login) e confere o acesso em segundo plano.
 if(s&&s.role==='fornecedor'){$('#login').hidden=true;Promise.resolve().then(app);ativo(s).then(v=>{if(!v)sai()})}else $('#u').focus();
 // Confere a cada abertura se o acesso continua ativo.
-async function ativo(s){try{const u=(await db()).users.find(x=>x.login===s.login);return !!u&&u.role==='fornecedor'&&u.active!==false&&!!u.ck}catch(e){return true}}
+async function ativo(s){try{const u=(await db()).users.find(x=>x.login===s.login);return !!u&&['fornecedor','admin'].includes(u.role)&&u.active!==false&&(u.role==='admin'||!!u.ck)}catch(e){return true}}
 function sai(){sessionStorage.removeItem(S_KEY);try{localStorage.removeItem('getlog_cli_lista');indexedDB.deleteDatabase('getlog_cli5');indexedDB.deleteDatabase('getlog_cli4');indexedDB.deleteDatabase('getlog_cli3');indexedDB.deleteDatabase('getlog_cli2');indexedDB.deleteDatabase('getlog_cli')}catch(e){}location.reload()}
 const get=async(q,t)=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),60000);try{const r=await fetch(API+'?'+q+(t?'&t='+encodeURIComponent(t):''),{credentials:'omit',cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');return j.dados}finally{clearTimeout(tm)}};
 const dk=d=>d.split('.').reverse().join('-');
