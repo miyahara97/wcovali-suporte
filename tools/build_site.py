@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '7'
+V = '8'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -128,37 +128,60 @@ flow = f'''<div class="flow-card" aria-label="Operação WCovali: da coleta à e
 <div class="fc-foot"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
 <div><small>Compromisso</small><b>Qualidade em cada etapa</b></div><div class="num"><small>Frota</small><b>Própria</b></div><div class="num"><small>Cobertura</small><b>Capital paulista</b></div></div>
 </div>'''
-home = f'''<section class="hero"><canvas id="net" aria-hidden="true"></canvas><div class="wrap">
-<div class="hero-copy">
+import os
+def cli_tile(nome, svg=None):
+    f = next((x for x in ('svg','png','webp') if (R/f'assets/clientes/{nome.lower().replace(" ","-")}.{x}').exists()), None)
+    if f: return f'<li class="client"><img src="/assets/clientes/{nome.lower().replace(" ","-")}.{f}" alt="{nome}" height="30" loading="lazy"></li>'
+    if svg: return f'<li class="client"><span class="cl-ic">{svg}</span><span class="cl-n">{nome}</span></li>'
+    return f'<li class="client"><span class="cl-n w">{nome}</span></li>'
+TT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg>'
+CLIENTES = [('Marisa', None), ('TikTok', TT), ('SHEIN', None), ('Nuvemshop', None), ('Kwai', None), ('Estoca', None), ('Olist', None), ('Enjoei', None), ('Frenet', None), ('iMile', None), ('J&amp;T Express', None)]
+tiles = ''.join(cli_tile(n, v) for n, v in CLIENTES)
+CHIPS = ''.join(f'<a href="/servicos/{i}/">{t}</a>' for i, t, _, _ in SERV)
+CYC = ''.join(f'<li>{t}</li>' for _, t, _, _ in SERV + SERV[:1])
+home = f'''<section class="hero dark"><canvas id="net" data-dark="1" aria-hidden="true"></canvas><div class="wrap hd">
+<div class="hd-copy">
 <div class="kicker">TRANSPORTADORA PARA E-COMMERCE</div>
-<h1>A transportadora que o seu negócio <span class="hl">pode confiar.</span></h1>
-<p class="lead">A WCovali tem como objetivo ser o parceiro estratégico de logística mais ágil e confiável do e-commerce brasileiro, conectando marcas e consumidores com soluções personalizadas e inovadoras. Priorizamos o padrão de qualidade em cada fase, da coleta até a entrega no destino.</p>
-<div class="actions"><a class="btn btn-primary" href="/contato/">Entre em contato {ARROW}</a><a class="btn btn-ghost" href="{wa(WA_COT,"COTAÇÃO")}" target="_blank" rel="noopener"><span style="color:#25d366;display:flex">{WAI}</span>Cotação pelo WhatsApp</a></div>
+<h1><span class="h-a">Logística ágil</span><span class="h-b" aria-hidden="true">em <span class="cycle"><ul>{CYC}</ul></span></span><span class="sr">em carga fracionada, cargas fechadas, Middle Mile, Last Mile, Line Haul e Entregas Full</span></h1>
+<p class="lead">Parceiro estratégico de logística do e-commerce brasileiro: coleta, transporte, rastreio e entrega com padrão de qualidade em cada fase.</p>
+<nav class="svc-chips" aria-label="Tipos de serviço">{CHIPS}</nav>
+<div class="actions"><a class="btn btn-primary" href="{wa(WA_COT,"COTAÇÃO")}" target="_blank" rel="noopener">Fazer cotação {ARROW}</a><a class="btn btn-outline" href="/cliente/">Acompanhe sua carga</a></div>
 </div>
-<figure class="hero-photo">
-<picture><source media="(max-width:700px)" srcset="/assets/frota-1200.webp"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" fetchpriority="high" decoding="async"></picture>
-<figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span><ul class="hp-chips"><li>Frota própria</li><li>Rastreio da coleta à entrega</li><li>Toda a capital paulista</li></ul></figcaption>
-</figure>
-</div></section>
-<section class="stats" aria-label="WCovali em destaque"><div class="wrap"><ul>
-<li><b>6</b><span>soluções logísticas</span></li><li><b>Toda SP</b><span>capital paulista atendida</span></li><li><b>Frota própria</b><span>mais controle e agilidade</span></li><li><b>Rastreio</b><span>da coleta à entrega</span></li>
-</ul></div></section>
-<section class="section" id="solucao"><div class="wrap">
+<div class="hd-visual" aria-hidden="true">
+<div class="orb o3"></div><div class="orb o2"></div><div class="orb o1"></div>
+<img class="core" src="/assets/icone-redondo-512.png" alt="" width="190" height="190">
+<span class="nd n1"><i></i>Coleta</span><span class="nd n2"><i></i>Transporte</span><span class="nd n3"><i></i>Rastreio</span><span class="nd n4"><i></i>Entrega</span>
+</div>
+</div>
+<div class="wrap pillars"><ul>{''.join(f'<li><b>{t}</b><span>{d}</span></li>' for t, d in VAL)}</ul></div>
+</section>
+<section class="section after-hero" id="solucao"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSA SOLUÇÃO</div><h2>Da coleta à entrega, com rastreio</h2></div><p>Um fluxo simples e acompanhado em cada etapa.</p></div>
 <ol class="steps">
 <li class="rv"><span class="st-ic">{I_BLD}</span><b>Coleta</b><p>Retirada no cliente, no horário combinado.</p></li>
-<li class="rv" style="--d:1"><span class="st-ic on">{I_BOX}</span><b>Transporte</b><p>Frota própria, com mais controle e agilidade.</p></li>
-<li class="rv" style="--d:2"><span class="st-ic">{I_ROUTE}</span><b>Rastreio</b><p>Acompanhamento do início ao fim do trajeto.</p></li>
-<li class="rv" style="--d:3"><span class="st-ic">{I_PIN}</span><b>Entrega</b><p>No destino final, com qualidade e pontualidade.</p></li>
+<li class="rv"><span class="st-ic on">{I_BOX}</span><b>Transporte</b><p>Frota própria, com mais controle e agilidade.</p></li>
+<li class="rv"><span class="st-ic">{I_ROUTE}</span><b>Rastreio</b><p>Acompanhamento do início ao fim do trajeto.</p></li>
+<li class="rv"><span class="st-ic">{I_PIN}</span><b>Entrega</b><p>No destino final, com qualidade e pontualidade.</p></li>
 </ol>
 </div></section>
-<section class="section soft" id="valores"><div class="wrap">
-<div class="section-head"><div><div class="kicker">NOSSOS VALORES</div><h2>O que guia cada entrega</h2></div><p>Atendimento de alta qualidade, acompanhamento do rastreamento e excelência em todos os serviços.</p></div>
-{cards(VAL)}
+<section class="section soft clients" id="clientes"><div class="wrap">
+<div class="section-head"><div><div class="kicker">QUEM CONFIA NA WCOVALI</div><h2>Clientes e parceiros</h2></div><p>Marcas e plataformas do comércio digital que contam com a nossa operação.</p></div></div>
+<div class="marq" aria-label="Clientes e parceiros"><ul class="track">{tiles}</ul><ul class="track" aria-hidden="true">{tiles}</ul></div>
+</section>
+<section class="section" id="frota"><div class="wrap split fleet-split">
+<div><div class="kicker">FROTA PRÓPRIA</div><h2>Veículos próprios, identificados e sob controle.</h2>
+<p class="lead" style="margin-top:14px">Contamos com veículos próprios para garantir mais controle, agilidade e qualidade nas entregas em toda São Paulo, além de motoristas agregados.</p>
+<ul class="feature-list"><li>Atendimento em todas as regiões da capital</li><li>Rastreio da coleta à entrega</li><li>Equipe identificada e treinada</li></ul>
+<div class="actions"><a class="btn btn-primary" href="/trabalhe-conosco/">Agregue seu veículo {ARROW}</a></div></div>
+<figure class="fleet-photo"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" loading="lazy" decoding="async"><figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span></figcaption></figure>
 </div></section>
-<section class="section" id="solucoes"><div class="wrap">
+<section class="section soft" id="solucoes"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSAS SOLUÇÕES</div><h2>O parceiro ideal para qualquer necessidade em logística</h2></div><p>Do pequeno lote à operação completa de e-commerce.</p></div>
 {cards([(t, d, f'<a class="more" href="/servicos/{i}/">Saiba mais {ARROW}</a>') for i, t, d, _ in SERV])}
+</div></section>
+<section class="section dark-sec" id="cultura"><div class="wrap">
+<div class="section-head"><div><div class="kicker">CULTURA E PROFISSIONALISMO</div><h2>Compromisso que se vê em cada entrega.</h2></div><p>Atendimento de alta qualidade, acompanhamento do rastreamento e excelência em todos os serviços.</p></div>
+{cards(VAL)}
 </div></section>
 <section class="section"><div class="wrap">
 <div class="section-head"><div><div class="kicker">ÁREAS DE ACESSO</div><h2>Cada pessoa no seu lugar, com segurança.</h2></div><p>Clientes acompanham coletas e indicadores; funcionários operam o dia a dia; motoristas podem se agregar.</p></div>

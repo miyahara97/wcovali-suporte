@@ -23,4 +23,5 @@ tabs.forEach(x=>{const on=x===b;x.setAttribute('aria-selected',on);const p=docum
 const fv=document.getElementById('funcao'),veh=document.getElementById('veiculo-wrap');
 if(fv&&veh){const u=()=>{const on=fv.value==='Motorista';veh.hidden=!on;veh.querySelector('select').required=on};fv.addEventListener('change',u);u()}
 const y=document.getElementById('ano');if(y)y.textContent=new Date().getFullYear();
+document.addEventListener('pointermove',e=>{const t=e.target.closest&&e.target.closest('.card,.steps li,.portal-link');if(!t)return;const r=t.getBoundingClientRect();t.style.setProperty('--mx',(e.clientX-r.left)+'px');t.style.setProperty('--my',(e.clientY-r.top)+'px')},{passive:true});
 })();
