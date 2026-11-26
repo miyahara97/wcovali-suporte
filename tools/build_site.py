@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '6'
+V = '7'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -35,6 +35,8 @@ def head(title, desc, extra=''):
 <meta name="theme-color" content="#2A3280">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32"><link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="preload" href="/assets/logo-wcovali.webp" as="image" type="image/webp">
+<link rel="preload" href="/assets/fonts/sora-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v={V}">
 <meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="WCovali Transportes">
 <meta property="og:title" content="{title}">
@@ -109,7 +111,7 @@ def jsonld():
 def write(path, html):
     p = R / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(html, encoding='utf8')
 def page(path, cur, title, desc, body, extra_head='', extra_foot=''):
-    write(path, head(title, desc, extra_head) + header(cur) + body + footer().replace('{extra}', extra_foot))
+    write(path, (head(title, desc, extra_head) + header(cur) + body + footer().replace('{extra}', extra_foot)).replace('WCovali', 'WCOVALI'))
 
 # ---------------- INÍCIO ----------------
 flow = f'''<div class="flow-card" aria-label="Operação WCovali: da coleta à entrega com rastreio">
@@ -126,23 +128,35 @@ flow = f'''<div class="flow-card" aria-label="Operação WCovali: da coleta à e
 <div class="fc-foot"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
 <div><small>Compromisso</small><b>Qualidade em cada etapa</b></div><div class="num"><small>Frota</small><b>Própria</b></div><div class="num"><small>Cobertura</small><b>Capital paulista</b></div></div>
 </div>'''
-home = f'''<section class="hero"><canvas id="net" aria-hidden="true"></canvas><div class="wrap hero-grid">
-<div>
+home = f'''<section class="hero"><canvas id="net" aria-hidden="true"></canvas><div class="wrap">
+<div class="hero-copy">
 <div class="kicker">TRANSPORTADORA PARA E-COMMERCE</div>
 <h1>A transportadora que o seu negócio <span class="hl">pode confiar.</span></h1>
 <p class="lead">A WCovali tem como objetivo ser o parceiro estratégico de logística mais ágil e confiável do e-commerce brasileiro, conectando marcas e consumidores com soluções personalizadas e inovadoras. Priorizamos o padrão de qualidade em cada fase, da coleta até a entrega no destino.</p>
 <div class="actions"><a class="btn btn-primary" href="/contato/">Entre em contato {ARROW}</a><a class="btn btn-ghost" href="{wa(WA_COT,"COTAÇÃO")}" target="_blank" rel="noopener"><span style="color:#25d366;display:flex">{WAI}</span>Cotação pelo WhatsApp</a></div>
 </div>
-{flow}
+<figure class="hero-photo">
+<picture><source media="(max-width:700px)" srcset="/assets/frota-1200.webp"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" fetchpriority="high" decoding="async"></picture>
+<figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span><ul class="hp-chips"><li>Frota própria</li><li>Rastreio da coleta à entrega</li><li>Toda a capital paulista</li></ul></figcaption>
+</figure>
 </div></section>
 <section class="stats" aria-label="WCovali em destaque"><div class="wrap"><ul>
 <li><b>6</b><span>soluções logísticas</span></li><li><b>Toda SP</b><span>capital paulista atendida</span></li><li><b>Frota própria</b><span>mais controle e agilidade</span></li><li><b>Rastreio</b><span>da coleta à entrega</span></li>
 </ul></div></section>
-<section class="section" id="valores"><div class="wrap">
+<section class="section" id="solucao"><div class="wrap">
+<div class="section-head"><div><div class="kicker">NOSSA SOLUÇÃO</div><h2>Da coleta à entrega, com rastreio</h2></div><p>Um fluxo simples e acompanhado em cada etapa.</p></div>
+<ol class="steps">
+<li class="rv"><span class="st-ic">{I_BLD}</span><b>Coleta</b><p>Retirada no cliente, no horário combinado.</p></li>
+<li class="rv" style="--d:1"><span class="st-ic on">{I_BOX}</span><b>Transporte</b><p>Frota própria, com mais controle e agilidade.</p></li>
+<li class="rv" style="--d:2"><span class="st-ic">{I_ROUTE}</span><b>Rastreio</b><p>Acompanhamento do início ao fim do trajeto.</p></li>
+<li class="rv" style="--d:3"><span class="st-ic">{I_PIN}</span><b>Entrega</b><p>No destino final, com qualidade e pontualidade.</p></li>
+</ol>
+</div></section>
+<section class="section soft" id="valores"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSOS VALORES</div><h2>O que guia cada entrega</h2></div><p>Atendimento de alta qualidade, acompanhamento do rastreamento e excelência em todos os serviços.</p></div>
 {cards(VAL)}
 </div></section>
-<section class="section soft" id="solucoes"><div class="wrap">
+<section class="section" id="solucoes"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSAS SOLUÇÕES</div><h2>O parceiro ideal para qualquer necessidade em logística</h2></div><p>Do pequeno lote à operação completa de e-commerce.</p></div>
 {cards([(t, d, f'<a class="more" href="/servicos/#{i}">Saiba mais {ARROW}</a>') for i, t, d, _ in SERV])}
 </div></section>

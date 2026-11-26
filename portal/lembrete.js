@@ -27,7 +27,7 @@ function tocar(tipo){
   document.body.appendChild(MOD);
   const o=()=>MOD.querySelector('#al-o').value.trim().slice(0,200);
   bip();SOM=setInterval(bip,2500);let f=0;TT=setInterval(()=>{document.title=(f++%2?TIT:'⏰ BATER O PONTO')},1000);
-  try{if(document.hidden&&window.Notification&&Notification.permission==='granted')new Notification('WCovali · Hora de bater o ponto',{body:NOMES[tipo],tag:'gl-ponto',requireInteraction:true})}catch(e){}
+  try{if(document.hidden&&window.Notification&&Notification.permission==='granted')new Notification('WCOVALI · Hora de bater o ponto',{body:NOMES[tipo],tag:'gl-ponto',requireInteraction:true})}catch(e){}
   MOD.querySelector('#al-stop').onclick=()=>{const r=ld();log(r,tipo,'Parou o som',o());sv(r);fechar()};
   MOD.querySelector('#al-go').onclick=()=>{const r=ld();log(r,tipo,'Foi bater',o());sv(r);fechar();location.hash='ponto';if(typeof CUR!=='undefined'&&CUR==='ponto')VIEWS.ponto()};
   MOD.querySelector('#al-ag').onclick=()=>{const h=MOD.querySelector('#al-h').value,t=dh(h);if(!t||t<=Date.now()){toast('Escolha um horário futuro.');return}const r=ld();r.adia={...(r.adia||{}),[tipo]:{ate:t,dia:new Date().toDateString()}};log(r,tipo,(hx?'Hora extra até ':'Agendou para ')+h,o());sv(r);fechar();toast('Lembrete agendado para '+h+'.')};

@@ -1,4 +1,4 @@
-/* WCovali — roteirização por proximidade (compartilhada). Regras do dono:
+/* WCOVALI — roteirização por proximidade (compartilhada). Regras do dono:
    - uma rota por motorista; mais perto primeiro; T4/T5 e grandes volumes (>= 3.000) por último; início 08:00;
    - mesmo endereço (rua + número, sem sala/loja/galpão/-2) = mesma parada;
    - tempo na parada = 3 min + volume / 25 pacotes por minuto (máx. 90); deslocamento ~25 km/h (distância x 1,35).
