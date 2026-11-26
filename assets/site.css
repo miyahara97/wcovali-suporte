@@ -58,7 +58,7 @@ p{margin:0}
 .flow-card{position:relative;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#0a3a8c 0%,#04246a 38%,#021a4f 100%);border-radius:26px;padding:28px 28px 24px;box-shadow:0 40px 80px -40px rgba(42,50,128,.65),0 2px 0 rgba(255,255,255,.06) inset;isolation:isolate;overflow:hidden}
 .flow-card::after{content:"";position:absolute;right:-120px;bottom:-160px;width:420px;height:420px;border-radius:50%;border:1px solid rgba(255,255,255,.07);z-index:-1}
 .fc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,.1)}
-.fc-eyebrow{font-family:var(--display);font-weight:700;font-size:.72rem;letter-spacing:.12em;color:#ff9a4d}
+.fc-eyebrow{font-family:var(--display);font-weight:700;font-size:.72rem;letter-spacing:.12em;color:#EE9099}
 .fc-title{font-family:var(--display);font-weight:700;font-size:1.25rem;margin-top:6px;letter-spacing:-.01em}
 .live{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);white-space:nowrap}
 .live i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(31,191,107,.6);animation:pulse 2.2s infinite}
