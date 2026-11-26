@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '11'
+V = '12'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -51,7 +51,7 @@ def header(cur):
     return f'''<div class="topbar"><div class="wrap"><span><a href="tel:+551146101071">(11) 4610-1071</a><a href="mailto:{EMAIL}">{EMAIL}</a></span><span><a href="{IG}" target="_blank" rel="noopener">Instagram</a><a href="{LI}" target="_blank" rel="noopener">LinkedIn</a><a class="tb-hl" href="/cliente/">Rastreie sua carga</a><a href="/portal/">Acesso do funcionário</a></span></div></div>
 <header class="site-header">
 <div class="wrap nav">
-<a class="brand" href="/" aria-label="WCOVALI Transportes, página inicial"><img src="/assets/icone-redondo-512.png" alt="" width="46" height="46"><span class="bn"><b>WCOVALI</b><small>TRANSPORTES</small></span></a>
+<a class="brand" href="/" aria-label="WCOVALI Transportes, página inicial"><span class="bchip"><img src="/assets/logo-wcovali.webp" alt="WCOVALI Transportes" width="54" height="55"></span></a>
 <ul class="menu" id="menu">{li}</ul>
 <div class="nav-actions">
 <a class="icon-btn" href="/portal/" aria-label="Área do Funcionário">{I_USER}<span class="tip">Área do Funcionário</span></a>

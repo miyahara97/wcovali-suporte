@@ -414,3 +414,9 @@ p{margin:0}
 .hero-slider[data-i="1"] .hs-photo img,.hero-slider[data-i="2"] .hs-photo img{animation-play-state:running}
 @media (prefers-reduced-motion:reduce){.hs-photo img{animation:none}}
 @media (max-width:900px){.hs-photo{aspect-ratio:1.9;max-width:560px;margin-inline:auto}}
+
+/* v12: logo completo no cabecalho (em chip branco) e dicas dos icones sem sobreposicao */
+.brand{gap:0}.brand .bchip{display:block;background:#fff;border-radius:12px;padding:5px 12px;box-shadow:0 6px 18px -8px rgba(0,0,0,.5)}.brand .bchip img{height:54px;width:auto}
+@media (max-width:900px){.brand .bchip img{height:42px}}
+.icon-btn .tip{left:auto;right:0;transform:none;z-index:60}
+.nav-actions:hover .icon-btn:not(:hover) .tip,.nav-actions:focus-within .icon-btn:not(:focus-visible):not(:hover) .tip{opacity:0}
