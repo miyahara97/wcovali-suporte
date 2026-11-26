@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '8'
+V = '9'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -48,14 +48,15 @@ def head(title, desc, extra=''):
 '''
 def header(cur):
     li = ''.join(f'<li><a href="{h}"{" aria-current=page" if h==cur else ""}>{t}</a></li>' for h, t in NAV)
-    return f'''<header class="site-header">
+    return f'''<div class="topbar"><div class="wrap"><span><a href="tel:+551146101071">(11) 4610-1071</a><a href="mailto:{EMAIL}">{EMAIL}</a></span><span><a href="{IG}" target="_blank" rel="noopener">Instagram</a><a href="{LI}" target="_blank" rel="noopener">LinkedIn</a><a class="tb-hl" href="/cliente/">Rastreie sua carga</a><a href="/portal/">Acesso do funcionário</a></span></div></div>
+<header class="site-header">
 <div class="wrap nav">
-<a class="brand" href="/" aria-label="WCovali Transportes, página inicial"><img src="/assets/logo-wcovali.webp" alt="WCovali Transportes" width="66" height="67"></a>
+<a class="brand" href="/" aria-label="WCOVALI Transportes, página inicial"><img src="/assets/icone-redondo-512.png" alt="" width="46" height="46"><span class="bn"><b>WCOVALI</b><small>TRANSPORTES</small></span></a>
 <ul class="menu" id="menu">{li}</ul>
 <div class="nav-actions">
 <a class="icon-btn" href="/portal/" aria-label="Área do Funcionário">{I_USER}<span class="tip">Área do Funcionário</span></a>
 <a class="icon-btn" href="/cliente/" aria-label="Área do Cliente">{I_BLD}<span class="tip">Área do Cliente</span></a>
-<a class="btn btn-primary" href="{wa(WA_COT, 'COTAÇÃO')}" target="_blank" rel="noopener">Fazer cotação</a>
+<a class="btn btn-primary" href="{wa(WA_COT, 'COTAÇÃO')}" target="_blank" rel="noopener">Cotação</a>
 </div>
 <button class="menu-toggle" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu"><span></span></button>
 </div>
@@ -139,19 +140,28 @@ CLIENTES = [('Marisa', None), ('TikTok', TT), ('SHEIN', None), ('Nuvemshop', Non
 tiles = ''.join(cli_tile(n, v) for n, v in CLIENTES)
 CHIPS = ''.join(f'<a href="/servicos/{i}/">{t}</a>' for i, t, _, _ in SERV)
 CYC = ''.join(f'<li>{t}</li>' for _, t, _, _ in SERV + SERV[:1])
-home = f'''<section class="hero dark"><canvas id="net" data-dark="1" aria-hidden="true"></canvas><div class="wrap hd">
-<div class="hd-copy">
+home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescription="carrossel" aria-label="Destaques da WCOVALI"><img class="bg" src="/assets/frota.webp" alt="" width="2502" height="736" fetchpriority="high" decoding="async"><div class="shade"></div><canvas id="net" data-dark="1" aria-hidden="true"></canvas>
+<div class="wrap hs-wrap">
+<div class="slide on" role="group" aria-roledescription="slide" aria-label="1 de 3">
 <div class="kicker">TRANSPORTADORA PARA E-COMMERCE</div>
 <h1><span class="h-a">Logística ágil</span><span class="h-b" aria-hidden="true">em <span class="cycle"><ul>{CYC}</ul></span></span><span class="sr">em carga fracionada, cargas fechadas, Middle Mile, Last Mile, Line Haul e Entregas Full</span></h1>
 <p class="lead">Parceiro estratégico de logística do e-commerce brasileiro: coleta, transporte, rastreio e entrega com padrão de qualidade em cada fase.</p>
 <nav class="svc-chips" aria-label="Tipos de serviço">{CHIPS}</nav>
-<div class="actions"><a class="btn btn-primary" href="{wa(WA_COT,"COTAÇÃO")}" target="_blank" rel="noopener">Fazer cotação {ARROW}</a><a class="btn btn-outline" href="/cliente/">Acompanhe sua carga</a></div>
+<div class="actions"><a class="btn btn-primary" href="{wa(WA_COT,"COTAÇÃO")}" target="_blank" rel="noopener">Fazer cotação {ARROW}</a><a class="btn btn-white" href="/servicos/">Nossas soluções</a></div>
 </div>
-<div class="hd-visual" aria-hidden="true">
-<div class="orb o3"></div><div class="orb o2"></div><div class="orb o1"></div>
-<img class="core" src="/assets/icone-redondo-512.png" alt="" width="190" height="190">
-<span class="nd n1"><i></i>Coleta</span><span class="nd n2"><i></i>Transporte</span><span class="nd n3"><i></i>Rastreio</span><span class="nd n4"><i></i>Entrega</span>
+<div class="slide" role="group" aria-roledescription="slide" aria-label="2 de 3" aria-hidden="true">
+<div class="kicker">RASTREIO</div>
+<h2 class="h-a">Do início ao fim, <span class="hl2">você acompanha.</span></h2>
+<p class="lead">Acompanhe seu produto desde a coleta até a entrega, com total transparência e segurança em cada etapa do trajeto.</p>
+<div class="actions"><a class="btn btn-primary" href="/cliente/">Acompanhe sua carga {ARROW}</a><a class="btn btn-white" href="/tecnologia/">Como funciona</a></div>
 </div>
+<div class="slide" role="group" aria-roledescription="slide" aria-label="3 de 3" aria-hidden="true">
+<div class="kicker">FROTA PRÓPRIA</div>
+<h2 class="h-a">Toda a capital paulista, <span class="hl2">com veículos próprios.</span></h2>
+<p class="lead">Mais controle, agilidade e qualidade nas entregas, com motoristas agregados e equipe identificada.</p>
+<div class="actions"><a class="btn btn-primary" href="/trabalhe-conosco/">Agregue seu veículo {ARROW}</a><a class="btn btn-white" href="/contato/">Fale conosco</a></div>
+</div>
+<div class="hs-ctrl"><button type="button" class="hs-prev" aria-label="Slide anterior">‹</button><span class="hs-dots"><button type="button" aria-label="Ir para o slide 1" aria-current="true"></button><button type="button" aria-label="Ir para o slide 2"></button><button type="button" aria-label="Ir para o slide 3"></button></span><button type="button" class="hs-next" aria-label="Próximo slide">›</button></div>
 </div>
 <div class="wrap pillars"><ul>{''.join(f'<li><b>{t}</b><span>{d}</span></li>' for t, d in VAL)}</ul></div>
 </section>
@@ -173,7 +183,7 @@ home = f'''<section class="hero dark"><canvas id="net" data-dark="1" aria-hidden
 <p class="lead" style="margin-top:14px">Contamos com veículos próprios para garantir mais controle, agilidade e qualidade nas entregas em toda São Paulo, além de motoristas agregados.</p>
 <ul class="feature-list"><li>Atendimento em todas as regiões da capital</li><li>Rastreio da coleta à entrega</li><li>Equipe identificada e treinada</li></ul>
 <div class="actions"><a class="btn btn-primary" href="/trabalhe-conosco/">Agregue seu veículo {ARROW}</a></div></div>
-<figure class="fleet-photo"><img src="/assets/frota.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" loading="lazy" decoding="async"><figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span></figcaption></figure>
+<figure class="fleet-photo"><img src="/assets/frota-1200.webp" alt="Frota própria WCovali: vans e furgões identificados com a marca" width="2502" height="736" loading="lazy" decoding="async"><figcaption><span class="hp-name">WCOVALI</span><span class="hp-sub">TRANSPORTES</span></figcaption></figure>
 </div></section>
 <section class="section soft" id="solucoes"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSAS SOLUÇÕES</div><h2>O parceiro ideal para qualquer necessidade em logística</h2></div><p>Do pequeno lote à operação completa de e-commerce.</p></div>

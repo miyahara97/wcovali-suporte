@@ -341,3 +341,36 @@ p{margin:0}
 @media (prefers-reduced-motion:reduce){.cycle ul,.orb,.hd-visual .core,.nd,.nd i,.h-a,.h-b,.marq .track,.fleet-photo{animation:none!important}.marq{overflow-x:auto}}
 
 .h-b{font-size:.6em;line-height:1.15;margin-top:.2em;white-space:nowrap}
+
+/* ===== v9: cabeçalho escuro, barra superior e hero com slider ===== */
+.topbar{background:#070a24;color:#aeb8e0;font-size:.78rem}.topbar .wrap{display:flex;justify-content:space-between;gap:16px;padding-block:7px}.topbar span{display:flex;gap:18px;flex-wrap:wrap}.topbar a{text-decoration:none}.topbar a:hover{color:#fff}.topbar .tb-hl{color:#ff8a94;font-weight:700}
+@media (max-width:700px){.topbar span:last-child a:not(.tb-hl){display:none}.topbar span:first-child a:last-child{display:none}}
+.site-header{background:rgba(10,15,51,.94);border-bottom:1px solid rgba(255,255,255,.08)}.site-header.scrolled{border-bottom-color:rgba(255,255,255,.12)}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff}.brand img{height:46px;width:46px}
+.bn{display:grid;line-height:1}.bn b{font-family:var(--display);font-weight:800;letter-spacing:.14em;font-size:1.15rem}.bn small{font-size:.58rem;letter-spacing:.36em;color:#ff8a94;margin-top:5px;font-weight:700}
+.menu a{color:#e6ebff}.menu a:hover,.menu a[aria-current=page]{color:#ff8a94}.menu a[aria-current=page]::after{background:#ff8a94}
+.icon-btn{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.2);color:#fff}.icon-btn:hover{background:rgba(255,255,255,.14);color:#fff;border-color:#ff8a94}
+.menu-toggle{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25)}.menu-toggle span,.menu-toggle span::before,.menu-toggle span::after{background:#fff}
+@media (max-width:900px){.menu{background:#0a0f33;border-bottom:1px solid rgba(255,255,255,.12);inset:120px 0 auto 0}}
+.btn-white{background:#fff;color:var(--navy)}.btn-white:hover{background:#eef0fa}
+.hero-slider{min-height:min(82vh,720px);display:flex;align-items:center;padding:56px 0 130px}
+.hero-slider .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%;transform:scale(1.04);transition:object-position 1.6s cubic-bezier(.6,0,.2,1),transform 9s ease-out;animation:kb 18s ease-in-out infinite alternate}
+@keyframes kb{to{transform:scale(1.14)}}
+.hero-slider[data-i="1"] .bg{object-position:20% 50%}.hero-slider[data-i="2"] .bg{object-position:100% 50%}
+.hero-slider .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,10,36,.94) 0%,rgba(7,10,36,.78) 42%,rgba(7,10,36,.35) 100%),linear-gradient(0deg,rgba(7,10,36,.7),transparent 40%)}
+.hero-slider::before{z-index:1;opacity:.5}.hero-slider canvas{z-index:1;opacity:.55}
+.hs-wrap{position:relative;z-index:2;width:min(var(--wrap),100% - 40px);display:grid}
+.hero-slider .slide{grid-area:1/1;max-width:760px;opacity:0;visibility:hidden;transform:translateX(40px);transition:opacity .7s,transform .8s cubic-bezier(.2,.7,.2,1),visibility 0s .8s}
+.hero-slider .slide.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.hero-slider .slide h2.h-a{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,5.4vw,4.4rem);line-height:1.04;letter-spacing:-.02em;color:#fff;margin:0}
+.hl2{color:#ff4d5e}
+.hs-ctrl{grid-area:2/1;display:flex;align-items:center;gap:14px;margin-top:34px}
+.hs-ctrl button{cursor:pointer;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);width:40px;height:40px;border-radius:50%;font-size:1.3rem;line-height:1;transition:background .2s}
+.hs-ctrl button:hover{background:var(--orange)}
+.hs-dots{display:flex;gap:8px}.hs-dots button{width:34px;height:5px;border-radius:3px;padding:0;border:0;background:rgba(255,255,255,.35)}.hs-dots button[aria-current=true]{background:#ff4d5e;width:56px}
+.hero-slider .pillars{z-index:3}
+.fleet-photo img{aspect-ratio:4/3;object-position:88% 50%}
+@media (max-width:900px){.hero-slider{padding:40px 0 170px;min-height:0}.hero-slider .shade{background:linear-gradient(180deg,rgba(7,10,36,.85),rgba(7,10,36,.7))}}
+@media (prefers-reduced-motion:reduce){.hero-slider .bg{animation:none;transition:none}.hero-slider .slide{transition:none}}
+.hero.hero-slider{padding:56px 0 190px}
+@media (max-width:900px){.hero.hero-slider{padding:40px 0 250px;min-height:0}}
