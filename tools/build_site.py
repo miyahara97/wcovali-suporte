@@ -73,7 +73,7 @@ def footer():
 <p class="soc"><a href="{IG}" target="_blank" rel="noopener" aria-label="Instagram da WCovali">{I_IG}</a><a href="{LI}" target="_blank" rel="noopener" aria-label="LinkedIn da WCovali">{I_LI}</a><a href="{WA_URL}" target="_blank" rel="noopener" aria-label="WhatsApp da WCovali">{WAI}</a></p>
 </div>
 <div><h4>Empresa</h4><ul><li><a href="/sobre/">Sobre nós</a></li><li><a href="/sobre/#valores">Valores</a></li><li><a href="/servicos/">Nossos serviços</a></li><li><a href="/#duvidas">Dúvidas</a></li><li><a href="/contato/">Fale conosco</a></li></ul></div>
-<div><h4>Serviços</h4><ul><li><a href="/servicos/#fracionada">Carga Fracionada</a></li><li><a href="/servicos/#fechada">Cargas Fechadas</a></li><li><a href="/servicos/#middle-mile">Middle Mile</a></li><li><a href="/servicos/#last-mile">Last Mile</a></li><li><a href="/servicos/#line-haul">Line Haul</a></li><li><a href="/servicos/#full">Entregas Full</a></li></ul></div>
+<div><h4>Serviços</h4><ul><li><a href="/servicos/fracionada/">Carga Fracionada</a></li><li><a href="/servicos/fechada/">Cargas Fechadas</a></li><li><a href="/servicos/middle-mile/">Middle Mile</a></li><li><a href="/servicos/last-mile/">Last Mile</a></li><li><a href="/servicos/line-haul/">Line Haul</a></li><li><a href="/servicos/full/">Entregas Full</a></li></ul></div>
 <div><h4>Acessos</h4><ul><li><a href="/cliente/">Área do Cliente</a></li><li><a href="/portal/">Área do Funcionário</a></li><li><a href="/trabalhe-conosco/">Agregue seu veículo</a></li><li><a href="/trabalhe-conosco/#talentos">Trabalhe conosco</a></li></ul></div>
 <div><h4>Contato</h4><ul><li><a href="tel:+551146101071">(11) 4610-1071</a></li><li><a href="{WA_URL}" target="_blank" rel="noopener">WhatsApp (11) 97013-4703</a></li><li><a href="mailto:{EMAIL}">{EMAIL}</a></li><li>{END}</li></ul></div>
 </div>
@@ -158,7 +158,7 @@ home = f'''<section class="hero"><canvas id="net" aria-hidden="true"></canvas><d
 </div></section>
 <section class="section" id="solucoes"><div class="wrap">
 <div class="section-head"><div><div class="kicker">NOSSAS SOLUÇÕES</div><h2>O parceiro ideal para qualquer necessidade em logística</h2></div><p>Do pequeno lote à operação completa de e-commerce.</p></div>
-{cards([(t, d, f'<a class="more" href="/servicos/#{i}">Saiba mais {ARROW}</a>') for i, t, d, _ in SERV])}
+{cards([(t, d, f'<a class="more" href="/servicos/{i}/">Saiba mais {ARROW}</a>') for i, t, d, _ in SERV])}
 </div></section>
 <section class="section"><div class="wrap">
 <div class="section-head"><div><div class="kicker">ÁREAS DE ACESSO</div><h2>Cada pessoa no seu lugar, com segurança.</h2></div><p>Clientes acompanham coletas e indicadores; funcionários operam o dia a dia; motoristas podem se agregar.</p></div>
@@ -187,7 +187,7 @@ sobre = hero('SOBRE NÓS', 'Logística ágil e confiável para o e-commerce bras
 {cta()}'''
 page('sobre/index.html', '/sobre/', 'Sobre nós | WCovali Transportes', 'Conheça a WCovali Transportes: valores, missão e cobertura em todas as regiões da capital paulista.', sobre)
 # ---------------- SERVIÇOS ----------------
-serv = hero('NOSSAS SOLUÇÕES', 'O parceiro ideal para qualquer necessidade em logística.', 'Seis soluções para diferentes volumes, prazos e perfis de operação.') + '<section class="section"><div class="wrap">' + cards([(t, d, f'<a class="more" href="{wa(WA_MAIN, "Olá! " + m)}" target="_blank" rel="noopener">Saiba mais pelo WhatsApp {ARROW}</a>', None, i) for i, t, d, m in SERV]) + '</div></section>\n' + cta()
+serv = hero('NOSSAS SOLUÇÕES', 'O parceiro ideal para qualquer necessidade em logística.', 'Seis soluções para diferentes volumes, prazos e perfis de operação.') + '<section class="section"><div class="wrap">' + cards([(t, d, f'<a class="more" href="/servicos/{i}/">Saiba mais {ARROW}</a>', None, i) for i, t, d, m in SERV]) + '</div></section>\n' + cta()
 page('servicos/index.html', '/servicos/', 'Soluções logísticas | WCovali Transportes', 'Carga Fracionada, Cargas Fechadas, Middle Mile, Last Mile, Line Haul e Entregas Full com a WCovali Transportes.', serv)
 # ---------------- RASTREIO E PORTAIS ----------------
 tec = hero('RASTREIO E PORTAIS', 'Transparência do início ao fim.', 'Acompanhe a coleta até a entrega e acesse informações da operação em ambientes organizados e protegidos.') + '<section class="section"><div class="wrap">' + cards([
@@ -233,3 +233,15 @@ reframe('trabalhe-conosco/index.html', '/trabalhe-conosco/', 'Agregue seu veícu
  ('<div class="kicker">BANCO DE TALENTOS</div>', '<div class="kicker" id="talentos">BANCO DE TALENTOS</div>'),
  ('Atuação em São Paulo e região', 'Atuação em toda a capital paulista')])
 page('404.html', '', 'Página não encontrada | WCovali Transportes', 'A página que você procura não foi encontrada.', hero('ERRO 404', 'Página não encontrada.', 'O endereço pode ter mudado. Volte ao início ou fale com a gente.') + '<section class="section"><div class="wrap"><div class="actions"><a class="btn btn-primary" href="/">Voltar ao início</a><a class="btn btn-ghost" href="/contato/">Fale conosco</a></div></div></section>')
+
+# uma página por serviço
+for i, t, d, m in SERV:
+    outros = ''.join(f'<li><a href="/servicos/{j}/">{u}</a></li>' for j, u, _, _ in SERV if j != i)
+    body = hero('SOLUÇÕES', t, d) + f'''<section class="section"><div class="wrap split" style="align-items:start">
+<div><div class="kicker">COMO ATENDEMOS</div><h2>Do pedido à entrega, com rastreio.</h2></div>
+<div class="prose"><p>{d}</p><p>A WCovali atende todas as regiões da capital paulista, com frota própria, motoristas agregados e acompanhamento do início ao fim do trajeto.</p>
+<div class="actions"><a class="btn btn-primary" href="{wa(WA_MAIN, "Olá! " + m)}" target="_blank" rel="noopener">{WAI} Falar sobre {t}</a><a class="btn btn-ghost" href="/contato/">Pedir proposta</a></div></div>
+</div></section>
+<section class="section soft"><div class="wrap"><div class="section-head"><div><div class="kicker">OUTRAS SOLUÇÕES</div><h2>Conheça também</h2></div></div><ul class="feature-list">{outros}</ul></div></section>
+''' + cta()
+    page(f'servicos/{i}/index.html', '/servicos/', f'{t} | WCovali Transportes', d, body)
