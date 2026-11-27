@@ -1,3 +1,4 @@
 # Site estático: sem build. Cada push na main publica a raiz do repositório.
 [build]
   publish = "."
+# deploy 27/11/2026
