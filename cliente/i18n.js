@@ -8,7 +8,7 @@ en:'<svg viewBox="0 0 28 20" width="22" height="16" aria-hidden="true"><defs><cl
 es:'<svg viewBox="0 0 28 20" width="22" height="16" aria-hidden="true"><defs><clipPath id="fes"><rect width="28" height="20" rx="3"/></clipPath></defs><g clip-path="url(#fes)"><rect width="28" height="20" fill="#aa151b"/><rect y="5" width="28" height="10" fill="#f1bf00"/></g></svg>'};
 const LBL={pt:'PT',zh:'中文',en:'EN',es:'ES'},TTL={pt:'Português',zh:'简体中文',en:'English (US)',es:'Español (España)'};
 window.GL_LANG={lang:L,loc:{pt:'pt-BR',zh:'zh-CN',en:'en-US',es:'es-ES'}[L],wd:{pt:['S','T','Q','Q','S','S','D'],zh:['一','二','三','四','五','六','日'],en:['M','T','W','T','F','S','S'],es:['L','M','X','J','V','S','D']}[L],
-btn:cls=>`<div class="lang ${cls||''}" role="group" aria-label="Idioma / Language / Idioma / 语言">${OK.map(k=>`<button type="button" data-lang="${k}"${L===k?' class="on" aria-pressed="true"':' aria-pressed="false"'} title="${TTL[k]}">${FL[k]}<span>${LBL[k]}</span></button>`).join('')}</div>`};
+btn:cls=>`<div class="lang ${cls||''}" role="group" aria-label="Idioma / Language / Idioma / 语言">${OK.map(k=>`<button type="button" data-lang="${k}"${L===k?' class="on" aria-pressed="true"':' aria-pressed="false"'} title="${TTL[k]}" aria-label="${TTL[k]}">${FL[k]}</button>`).join('')}</div>`};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(!b)return;const v=b.dataset.lang;if(v===L||!OK.includes(v))return;try{localStorage.setItem(K,v)}catch(x){}location.reload()});
 document.documentElement.lang={pt:'pt-BR',zh:'zh-CN',en:'en',es:'es'}[L];
 if(L==='pt')return;
