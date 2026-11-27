@@ -43,6 +43,21 @@
       },
       "created": "2026-11-26T17:13:55.009Z",
       "_troca": false
+    },
+    {
+      "login": "cliente.demo",
+      "role": "fornecedor",
+      "active": true,
+      "salt": "QNSVlugem9xSPqNBimqU8A==",
+      "iv": "X0y3ZAllu4tHW4cr",
+      "key": "fhTpHdIiUMnq35Zf9Ern995vsZHbmRZt3z6+57/aqYFGSIgf+okvJHUgd2w/BGNi",
+      "p": {
+        "iv": "J1pYe1hWgaVNky/t",
+        "ct": "GPomOjFgWTSDcflxcojavZBuau4iAUbpHZFSNDUuCU5wCK54FlkDdGFvvqhnKyyd7dGXfaN/Bb7UQfNwFzdtYLiPyF6bXNSwfoDHa0ALAiHVvcp8rKhnBgIYlaCmZnZbIQ=="
+      },
+      "ck": 1,
+      "created": "2026-11-27T13:07:33.734Z",
+      "_troca": false
     }
   ]
 }

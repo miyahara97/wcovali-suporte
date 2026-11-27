@@ -21,7 +21,7 @@ I_IG = ICO('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy=
 I_LI = ICO('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5v.01M12 17v-6m0 3c0-2 1.5-3 3-3s2 1 2 3v3"/>')
 NAV = [('/', 'Início'), ('/sobre/', 'Sobre nós'), ('/servicos/', 'Soluções'), ('/tecnologia/', 'Rastreio e portais'), ('/trabalhe-conosco/', 'Agregue seu veículo'), ('/contato/', 'Contato')]
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
-V = '12'
+V = '13'
 def head(title, desc, extra=''):
     return f'''<!doctype html>
 <html lang="pt-BR">
@@ -196,7 +196,7 @@ home = f'''<section class="hero dark hero-slider" data-i="0" aria-roledescriptio
 <div class="section-head"><div><div class="kicker">ÁREAS DE ACESSO</div><h2>Cada pessoa no seu lugar, com segurança.</h2></div><p>Clientes acompanham coletas e indicadores; funcionários operam o dia a dia; motoristas podem se agregar.</p></div>
 <div class="portal-links">
 <a class="portal-link" href="/cliente/"><div><small>Acesso com login</small><b>Área do Cliente</b><span>Coletas, previsão, status e indicadores da sua operação.</span></div><span class="arrow">{ARROW}</span></a>
-<a class="portal-link" href="/portal/"><div><small>Acesso com login</small><b>Área do Funcionário</b><span>Coletas, escalas, ponto, avisos e indicadores.</span></div><span class="arrow">{ARROW}</span></a>
+<a class="portal-link" href="/portal/"><div><small>Acesso com login</small><b>Área do Funcionário</b><span>Operação, performance, previsão, financeiro e avisos.</span></div><span class="arrow">{ARROW}</span></a>
 <a class="portal-link" href="/trabalhe-conosco/"><div><small>Parcerias</small><b>Agregue seu veículo</b><span>Cadastre-se para rodar com a WCovali em São Paulo.</span></div><span class="arrow">{ARROW}</span></a>
 </div></div></section>
 <section class="section soft" id="feedbacks"><div class="wrap">
@@ -225,7 +225,7 @@ page('servicos/index.html', '/servicos/', 'Soluções logísticas | WCovali Tran
 tec = hero('RASTREIO E PORTAIS', 'Transparência do início ao fim.', 'Acompanhe a coleta até a entrega e acesse informações da operação em ambientes organizados e protegidos.') + '<section class="section"><div class="wrap">' + cards([
  ('Rastreio ponta a ponta', 'Acompanhe seu produto desde a coleta até a entrega, com total transparência e segurança em cada etapa.'),
  ('Área do Cliente', 'Previsão, volume coletado, próxima janela e situação operacional, em um só lugar. <a class="more" href="/cliente/">Acessar ' + ARROW + '</a>'),
- ('Área do Funcionário', 'Coletas, escalas, registro de ponto, comunicados e indicadores para a equipe. <a class="more" href="/portal/">Acessar ' + ARROW + '</a>'),
+ ('Área do Funcionário', 'Torre de controle com operação, performance, previsão, financeiro e comunicados para a equipe. <a class="more" href="/portal/">Acessar ' + ARROW + '</a>'),
  ('Segurança da informação', 'Dados do portal criptografados (AES-GCM), sessões que expiram no fim do dia e bloqueio temporário após tentativas de senha erradas.')]) + '</div></section>\n' + cta()
 page('tecnologia/index.html', '/tecnologia/', 'Rastreio e portais | WCovali Transportes', 'Rastreio da coleta à entrega, Área do Cliente e Área do Funcionário com segurança da informação.', tec)
 # ---------------- FORNECEDOR -> CLIENTE ----------------
