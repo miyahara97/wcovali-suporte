@@ -1,0 +1,65 @@
+/* Login do portal. Mesmo esquema de cifra dos arquivos de /data:
+   senha -> PBKDF2-SHA256 -> abre a chave do usuário (AES-GCM) -> abre o perfil e os dados compartilhados.
+   Bloqueia o aparelho por 2 min após 5 erros. A sessão vale até 23:59 e não guarda a chave nem a senha.
+   A sessão (pequena) fica separada da base de sellers (grande), que só é lida pelas telas que a usam. */
+const enc = new TextEncoder(), dec = new TextDecoder();
+const SK = 'wc_sessao', SELK = 'wc_sellers', TK = 'wc_tentativas', VERSAO = 3, ROLES = ['admin', 'colaborador', 'ajudante', 'motorista'];
+
+const b2u = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+const ler = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* armazenamento bloqueado: segue sem sessão salva */ } };
+const fimDoDia = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
+
+async function getJSON(p) { const r = await fetch(p, { cache: 'no-store' }); if (!r.ok) throw new Error('http'); return r.json(); }
+async function kek(pw, salt, iter) {
+  const b = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, b, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+}
+async function abre(raw, o) {
+  const k = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']);
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(o.iv) }, k, b2u(o.ct))));
+}
+/* arquivo opcional: se faltar ou não abrir, a tela correspondente mostra o estado vazio */
+const opcional = async (raw, p, vazio) => { try { return await abre(raw, await getJSON(p)); } catch (e) { return vazio; } };
+
+export function sessao() {
+  const o = ler(SK);
+  return o && o.v === VERSAO && o.exp > Date.now() ? o : null;
+}
+export const sellers = () => ler(SELK);
+export function sai() { try { localStorage.removeItem(SK); localStorage.removeItem(SELK); } catch (e) { /* nada a limpar */ } }
+
+export async function entrar(login, pw) {
+  const t = ler(TK) || { n: 0, ate: 0 };
+  if (t.ate > Date.now()) throw Object.assign(new Error('bloq'), { min: Math.ceil((t.ate - Date.now()) / 60000) });
+  try {
+    const D = await getJSON('/data/users.json');
+    const u = D.users.find(x => x.login === norm(login));
+    if (!u || u.active === false || !ROLES.includes(u.role)) throw 0;
+    /* os arquivos cifrados baixam enquanto a senha é verificada (PBKDF2 é a parte lenta) */
+    const baixa = ['avisos', 'sellers', 'escalas'].map(n => getJSON(`/data/${n}.json`).catch(() => null));
+    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(u.iv) }, await kek(pw, b2u(u.salt), D.iter), b2u(u.key)));
+    const [perfil, avisos, sel, escalas, usuarios] = await Promise.all([
+      abre(raw, u.p),
+      baixa[0].then(j => j ? abre(raw, j).catch(() => []) : []),
+      baixa[1].then(j => j ? abre(raw, j).catch(() => null) : null),
+      baixa[2].then(j => j ? abre(raw, j).catch(() => []) : []),
+      u.role === 'admin' ? Promise.all(D.users.map(async x => {
+        const base = { login: x.login, role: x.role, ativo: x.active !== false };
+        try { const p = await abre(raw, x.p); return { ...base, nome: p.name || x.login, tel: p.tel || '' }; } catch (e) { return { ...base, nome: x.login, tel: '' }; }
+      })) : [],
+    ]);
+    gravar(TK, { n: 0, ate: 0 });
+    const s = { v: VERSAO, login: u.login, role: u.role, nome: perfil.name || u.login, avisos, escalas, usuarios, exp: fimDoDia() };
+    gravar(SK, s);
+    if (sel) gravar(SELK, sel);
+    return s;
+  } catch (e) {
+    if (e && e.message === 'http') throw new Error('rede');
+    const t2 = ler(TK) || { n: 0, ate: 0 };
+    if (++t2.n >= 5) { t2.ate = Date.now() + 2 * 60000; t2.n = 0; }
+    gravar(TK, t2);
+    throw new Error('cred');
+  }
+}

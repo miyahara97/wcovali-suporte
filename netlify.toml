@@ -1,5 +1,9 @@
 # Site estático: sem build. Cada push na main publica a raiz do repositório.
 [build]
   publish = "."
-# deploy 27/11/2026
-# deploy 27/11/2026 b
+
+# endereço antigo da área do funcionário
+[[redirects]]
+  from = "/portal/*"
+  to = "/"
+  status = 301
