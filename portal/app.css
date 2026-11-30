@@ -7,18 +7,18 @@ body.portal{min-height:100vh}
 .rail button{display:grid;justify-items:center;gap:4px;padding:10px 2px;border:0;border-radius:12px;background:none;color:var(--mut);cursor:pointer;font-size:.7rem;font-weight:500;line-height:1.2;text-align:center;transition:background .15s,color .15s}
 .rail button svg{width:22px;height:22px}
 .rail button:hover{background:var(--card);color:var(--tx)}
-.rail button[aria-current=page]{background:var(--c2);color:#fff}
+.rail button[aria-current=page]{background:var(--c2);color:var(--on-c2)}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 28px;background:color-mix(in srgb,var(--bg2) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .top h1{font-family:var(--fd);font-size:1.45rem;font-weight:650;letter-spacing:-.02em;line-height:1.15}
 .top-r{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
 .seg button{border:0;background:none;color:var(--mut);padding:6px 12px;border-radius:7px;font-weight:600;font-size:.8rem;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--c1);color:#0a0e24}
+.seg button[aria-pressed=true]{background:var(--c1);color:var(--on-c1)}
 .upd{display:inline-flex;align-items:center;gap:8px;color:var(--mut);font-size:.78rem}.upd i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(46,211,163,.6);animation:pl 2s infinite}
 @keyframes pl{70%{box-shadow:0 0 0 8px rgba(46,211,163,0)}100%{box-shadow:0 0 0 0 rgba(46,211,163,0)}}
 .usr{display:flex;align-items:center;gap:10px}.usr b{display:block;font-size:.84rem;line-height:1.2}.usr small{color:var(--mut);font-size:.74rem}
-.av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--c1);color:#0a0e24;font-weight:650}
+.av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--c1);color:var(--on-c1);font-weight:650}
 #view{padding:24px 28px 48px;max-width:1500px;width:100%}
 #view:focus{outline:none}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:16px;margin-bottom:16px}
@@ -29,7 +29,7 @@ body.portal{min-height:100vh}
 .alr{list-style:none;margin:0;padding:0;display:grid;gap:12px}.alr li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.alr b{display:block;font-size:.9rem}.alr p{color:var(--mut);font-size:.82rem;margin-top:2px}
 .esc{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .esc-i{display:grid;gap:3px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.esc-i b{font-family:var(--fd)}.esc-i span{font-size:1.15rem;font-weight:600}.esc-i small{color:var(--mut)}
-.dias{display:flex;gap:4px;margin-top:8px}.dias i{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--line);color:var(--mut);font-style:normal;font-size:.7rem;font-weight:600}.dias i.on{background:var(--c1);color:#0a0e24}
+.dias{display:flex;gap:4px;margin-top:8px}.dias i{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--line);color:var(--mut);font-style:normal;font-size:.7rem;font-weight:600}.dias i.on{background:var(--c1);color:var(--on-c1)}
 .avs{list-style:none;margin:0;padding:0;display:grid;gap:12px}.avs li{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.avs p{color:var(--mut);margin-top:3px}
 .perfil{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:0}.perfil dt{color:var(--mut)}.perfil dd{margin:0;font-weight:600;text-align:right}
 /* login: duas colunas assimétricas */
@@ -68,3 +68,7 @@ body.portal{min-height:100vh}
 .t-dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
 .rail button span{max-width:100%;overflow-wrap:normal;word-break:normal;hyphens:none}
 @media (max-width:900px){#vr-map{height:380px}.rail button span{white-space:nowrap}}
+
+.t-dark{--on-c1:#0a0e24}.t-light{--on-c1:#fff}
+select.inp option{background:var(--card);color:var(--tx)}
+.seg button:focus-visible,.inp:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
