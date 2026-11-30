@@ -3,7 +3,8 @@
 (()=>{
 const {esc}=WCH,dec=new TextDecoder(),GK='wc_geo';
 const st={rows:[],nome:'',geo:{},busy:false,total:0,feito:0,motorista:''};
-try{st.geo=JSON.parse(localStorage.getItem(GK))||{}}catch(e){}
+try{const g=JSON.parse(localStorage.getItem(GK))||{};for(const c in g)if(g[c])st.geo[c]=g[c]}catch(e){}
+const salva=()=>{try{const g={};for(const c in st.geo)if(st.geo[c])g[c]=st.geo[c];localStorage.setItem(GK,JSON.stringify(g))}catch(e){}};
 const norm=s=>String(s||'').split('|')[0].normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toUpperCase();
 const cepOf=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===8?d:''};
 const semMot=m=>!m||/^(#N\/A|-|—|N\/A|SEM.*)$/i.test(String(m).trim());
@@ -48,11 +49,13 @@ function analisa(base){const L=st.rows,porMot=new Map(),ids=new Map();
  mots.forEach((m,i)=>m.cor=cor(i));return{mots,prob,media}}
 
 /* ---- geocodificação por CEP ---- */
-async function acha(cep){try{const r=await fetch('https://cep.awesomeapi.com.br/json/'+cep);if(r.ok){const j=await r.json();if(j.lat&&j.lng)return[+j.lat,+j.lng]}}catch(e){}
+async function achaUma(cep){try{const r=await fetch('https://cep.awesomeapi.com.br/json/'+cep);if(r.ok){const j=await r.json();if(j.lat&&j.lng)return[+j.lat,+j.lng]}}catch(e){}
  try{const r=await fetch('https://brasilapi.com.br/api/cep/v2/'+cep);if(r.ok){const c=(await r.json()).location?.coordinates;if(c&&c.latitude)return[+c.latitude,+c.longitude]}}catch(e){}return null}
+const dorme=ms=>new Promise(r=>setTimeout(r,ms));
+async function acha(cep){for(let t=0;t<4;t++){const g=await achaUma(cep);if(g)return g;await dorme(600*(t+1))}return null}
 async function geocodifica(onTick){const fila=[...new Set(st.rows.map(r=>r.cep).filter(c=>c&&st.geo[c]===undefined))];st.total=fila.length;st.feito=0;st.busy=true;
- const w=async()=>{while(fila.length){const c=fila.shift();st.geo[c]=await acha(c);st.feito++;if(st.feito%8===0){try{localStorage.setItem(GK,JSON.stringify(st.geo))}catch(e){}onTick()}}};
- await Promise.all([w(),w(),w(),w()]);st.busy=false;try{localStorage.setItem(GK,JSON.stringify(st.geo))}catch(e){}onTick()}
+ const w=async()=>{while(fila.length){const c=fila.shift();st.geo[c]=await acha(c);st.feito++;if(st.feito%8===0){salva();onTick()}}};
+ await Promise.all([w(),w(),w()]);st.busy=false;salva();onTick()}
 
 /* ---- tela ---- */
 let mapa=null,camada=null,root=null,base=null;
@@ -75,7 +78,7 @@ function draw(){const R=root;if(!R||!document.body.contains(R))return;
  R.querySelector('#vr-m').onchange=e=>{st.motorista=e.target.value;desenhaMapa(A)};
  R.querySelectorAll('.vr-mr').forEach(tr=>{const f=()=>{st.motorista=st.motorista===tr.dataset.m?'':tr.dataset.m;R.querySelector('#vr-m').value=st.motorista;desenhaMapa(A);R.querySelector('#vr-map').scrollIntoView({block:'nearest'})};tr.onclick=f;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}})}
 function desenhaMapa(A){const el=root.querySelector('#vr-map');if(!el||typeof L==='undefined')return;
- if(!mapa){mapa=L.map(el,{scrollWheelZoom:false}).setView([-23.55,-46.4],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(mapa);camada=L.layerGroup().addTo(mapa)}
+ if(!mapa){mapa=L.map(el,{scrollWheelZoom:false}).setView([-23.55,-46.4],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap',referrerPolicy:'origin'}).addTo(mapa);camada=L.layerGroup().addTo(mapa)}
  camada.clearLayers();const corDe=Object.fromEntries(A.mots.map(m=>[m.nome,m.cor])),pts=[],vistos={};
  for(const r of st.rows){if(st.motorista&&r.mot!==st.motorista)continue;const g=st.geo[r.cep];if(!g)continue;const k=vistos[r.cep]=(vistos[r.cep]||0)+1,a=k*2.4,d=k>1?.00035*Math.sqrt(k):0;
   const ll=[g[0]+Math.sin(a)*d,g[1]+Math.cos(a)*d];pts.push(ll);
