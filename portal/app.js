@@ -9,11 +9,11 @@ const ICON={
  financeiro:'<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.3M12 6.5V8m0 8v1.5"/>',
  equipe:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.2-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
  ocorrencias:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',avisos:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
- usuarios:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.5-6 8-6s6.4 2 8 6"/>'};
-const NAV=[['visao','Visão geral'],['operacao','Operação'],['performance','Performance'],['forecast','Previsão'],['clientes','Clientes'],['financeiro','Financeiro'],['equipe','Equipe'],['ocorrencias','Ocorrências'],['avisos','Avisos'],['usuarios','Acessos']];
-const ACC={admin:NAV.map(x=>x[0]),colaborador:['visao','operacao','performance','forecast','clientes','equipe','ocorrencias','avisos'],ajudante:['operacao','equipe','avisos'],motorista:['performance','avisos']};
+ rotas:'<path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.800-6 10-6 10z"/><circle cx="12" cy="11" r="2.200"/>',usuarios:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.5-6 8-6s6.4 2 8 6"/>'};
+const NAV=[['visao','Visão geral'],['operacao','Operação'],['rotas','Rotas'],['performance','Performance'],['forecast','Previsão'],['clientes','Clientes'],['financeiro','Financeiro'],['equipe','Equipe'],['ocorrencias','Ocorrências'],['avisos','Avisos'],['usuarios','Acessos']];
+const ACC={admin:NAV.map(x=>x[0]),colaborador:['visao','operacao','rotas','performance','forecast','clientes','equipe','ocorrencias','avisos'],ajudante:['operacao','equipe','avisos'],motorista:['performance','avisos']};
 const ROLE={admin:'Administrador',colaborador:'Colaborador',ajudante:'Ajudante',motorista:'Motorista',fornecedor:'Cliente'};
-let S=null,view='visao',N=14,post=[];
+let S=null,view=(V0=>V0||'visao')(location.hash.slice(1)),N=14,post=[];
 const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const dl=(a,b,inv)=>{const d=WC.f.delta(a,b),c=d===0?'flat':(d>0)!==!!inv?'up':'dn';return`<span class="delta ${c}">${d>0?'▲':d<0?'▼':'■'} ${Math.abs(d).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%</span>`};
 const dpp=(a,b)=>{const d=+(a-b).toFixed(1),c=d===0?'flat':d>0?'up':'dn';return`<span class="delta ${c}">${d>0?'▲':d<0?'▼':'■'} ${Math.abs(d).toLocaleString('pt-BR',{minimumFractionDigits:1})} p.p.</span>`};
@@ -46,6 +46,25 @@ operacao(){const st=['Em rota','Concluída','Atrasada','Aguardando saída'].map(
  return`<div class="kpis">${kpi('Rotas hoje',String(rotas.length),'','em '+new Set(rotas.map(r=>r.regiao)).size+' regiões')}${kpi('Paradas concluídas',f.n(tf),'<span class="delta up">'+(tf/tp*100).toFixed(0)+'%</span>','de '+f.n(tp)+' paradas')}${kpi('Rotas atrasadas',String(st[2].n),'<span class="delta dn">atenção</span>','ETA acima de 20 min')}${kpi('Veículos em operação',String(rotas.filter(r=>r.status!=='Concluída').length),'','de '+motoristas.filter(m=>m.ativo).length+' ativos')}${kpi('Km rodados',f.n(rotas.reduce((a,r)=>a+r.km,0)),'','hoje, toda a frota')}</div>
  <div class="grid">${card('Status das rotas','Situação em tempo real','<div id="c-st"></div>','g4')}${card('Intensidade de volume','Entregas por dia da semana e hora (média)','<div id="c-heat"></div>','g8')}
  ${card('Rotas do dia','Progresso de paradas por motorista','<label class="sr" for="f-rot">Filtrar rotas</label><input id="f-rot" class="inp" placeholder="Filtrar por motorista, região ou status…" style="margin-bottom:12px">'+tbl([['Rota'],['Motorista'],['Veículo'],['Região'],['Progresso'],['Saída'],['ETA'],['Km','r'],['Status']],rows,'t-rot'),'g12')}</div>`},
+
+rotas(){const D=S.sellers;
+ if(!D||!D.rows)return`<div class="grid">${card('Rotas dos sellers','Base de endereços','<p>A base de sellers ainda não foi publicada para este acesso. Gere <code>data/sellers.json</code> com <code>tools/gerar_sellers.py</code>.</p>','g12')}</div>`;
+ const R=D.rows.map(r=>({id:r[0],v:r[1],e:r[2],c:r[3],ci:r[4],b:r[5],cep:r[6],rg:r[7],p:r[8],m:r[9],s:r[10],q:r[11],a:r[12]}));
+ const uniq=k=>[...new Set(R.map(x=>x[k]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const cnt=(k,L=R)=>{const o={};L.forEach(x=>o[x[k]]=(o[x[k]]||0)+1);return Object.entries(o).sort((a,b)=>b[1]-a[1])};
+ const alta=R.filter(x=>x.q==='ALTA').length,rev=R.filter(x=>x.a).length;
+ const pm=cnt('m'),pc=cnt('ci');
+ when('c-rm',e=>WCH.hbarras(e,{items:pm.slice(0,12).map(([n,v])=>({label:n,value:v,extra:cnt('ci',R.filter(x=>x.m===n)).slice(0,2).map(z=>z[0]).join(', ')})),fmt:v=>v+' sellers',color:C('c1')}));
+ when('c-rc',e=>WCH.rosca(e,{items:pc.map(([n,v],i)=>({label:n,value:v,color:[C('c1'),C('c2'),C('c3'),C('c4'),C('c5'),C('c6')][i%6]})),centro:String(R.length),sub:'sellers'}));
+ const opt=(id,l,a)=>`<label class="sr" for="${id}">${l}</label><select class="inp" id="${id}"><option value="">${l}</option>${a.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`;
+ const qc={ALTA:'ok',MEDIA:'warn',BAIXA:'bad'},ql={ALTA:'Alta',MEDIA:'Média',BAIXA:'Baixa'};
+ const rows=R.map(x=>`<tr data-ci="${esc(x.ci)}" data-rg="${esc(x.rg)}" data-m="${esc(x.m)}" data-q="${x.q}"><td><b>${esc(x.v)}</b><br><small class="mut">${x.id}</small></td><td>${esc(x.e)}${x.c?`<br><small class="mut">${esc(x.c)}</small>`:''}</td><td>${esc(x.b)}</td><td>${esc(x.ci)}</td><td class="num">${esc(x.cep)}</td><td>${esc(x.rg)}</td><td>${esc(x.m)}</td><td>${esc(x.p)}</td><td><span class="chip ${qc[x.q]}" title="${esc(x.a||'Sem alertas')}">${ql[x.q]} · ${x.s}</span></td></tr>`);
+ post.push(()=>{const t=document.getElementById('t-sel');if(!t)return;const ids={ci:'f-ci',rg:'f-rg',m:'f-m',q:'f-q'},bx=document.getElementById('f-sel'),n=document.getElementById('n-sel');
+  const ap=()=>{const q=bx.value.toLowerCase();let k=0;t.querySelectorAll('tbody tr').forEach(r=>{const ok=Object.entries(ids).every(([a,i])=>!document.getElementById(i).value||r.dataset[a]===document.getElementById(i).value)&&(!q||r.textContent.toLowerCase().includes(q));r.hidden=!ok;if(ok)k++});n.textContent=k+' de '+R.length+' sellers'};
+  [bx,...Object.values(ids).map(i=>document.getElementById(i))].forEach(el=>el.addEventListener('input',ap));ap()});
+ return`<div class="kpis">${kpi('Sellers mapeados',f.n(R.length),'','base de '+D.atualizado.split('-').reverse().join('/'))}${kpi('Motoristas',String(pm.length),'','com rota atribuída')}${kpi('Cidades · bairros',pc.length+' · '+uniq('b').length,'','Grande São Paulo Leste')}${kpi('Endereços confiáveis',(alta/R.length*100).toFixed(0)+'%','<span class="delta '+(rev?'dn':'up')+'">'+rev+' a revisar</span>','validados por CEP')}</div>
+ <div class="grid">${card('Sellers por motorista','12 maiores rotas · cidades principais ao lado','<div id="c-rm"></div>','g7')}${card('Sellers por cidade','Distribuição da base','<div id="c-rc"></div>','g5')}
+ ${card('Base de sellers e endereços','Filtre por cidade, região, motorista ou qualidade do endereço','<div class="flt"><input id="f-sel" class="inp" placeholder="Buscar vendedor, rua, bairro ou CEP…">'+opt('f-ci','Cidade',uniq('ci'))+opt('f-rg','Região',uniq('rg'))+opt('f-m','Motorista',uniq('m'))+'<select class="inp" id="f-q"><option value="">Qualidade</option><option value="ALTA">Alta</option><option value="MEDIA">Média</option><option value="BAIXA">Baixa</option></select></div><p class="mut" id="n-sel" role="status" aria-live="polite" style="margin:10px 0"></p>'+tbl([['Vendedor'],['Endereço'],['Bairro'],['Cidade'],['CEP'],['Região'],['Motorista'],['Prioridade'],['Qualidade']],rows,'t-sel'),'g12')}</div>`},
 
 performance(){const top=[...motoristas].filter(m=>m.ativo).sort((a,b)=>b.entregasDia-a.entregasDia).slice(0,8);
  when('c-top',e=>WCH.hbarras(e,{items:top.map(m=>({label:m.nome,value:m.entregasDia,extra:'SLA '+f.p(m.sla)})),fmt:v=>v+' ent./dia',color:C('c1')}));
@@ -117,7 +136,7 @@ function shell(){const ok=ACC[S.role]||['avisos'];if(!ok.includes(view))view=ok[
  $('#app').innerHTML=`<a class="skip" href="#view">Pular para o conteúdo</a><aside class="rail" aria-label="Navegação"><a class="rail-logo" href="/" title="Voltar ao site"><img src="/assets/icone-redondo-512.png" alt="WCOVALI" width="44" height="44"></a><nav>${NAV.filter(n=>ok.includes(n[0])).map(n=>`<button data-v="${n[0]}" ${n[0]===view?'aria-current="page"':''}>${ic(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
  <div class="main"><header class="top"><div><div class="kicker">Torre de controle · ${esc(ROLE[S.role])}</div><h1 id="ttl"></h1></div><div class="top-r"><div class="seg" role="group" aria-label="Período">${[7,14,30].map(n=>`<button data-n="${n}" aria-pressed="${n===N}">${n} dias</button>`).join('')}</div><span class="upd"><i></i>Atualizado ${WC.atualizado}</span><div class="usr"><span class="av">${esc(S.nome.slice(0,1))}</span><div><b>${esc(S.nome)}</b><small>${esc(S.login)}</small></div><button class="btn" id="sair">Sair</button></div></div></header><main id="view" tabindex="-1"></main></div>`;
  $('#sair').onclick=()=>{WC_AUTH.sai();location.reload()};
- document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;shell()});
+ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;try{history.replaceState(null,'','#'+view)}catch(e){}shell()});
  document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{N=+b.dataset.n;shell()});
  draw()}
 function draw(){const t=NAV.find(n=>n[0]===view)[1];$('#ttl').textContent=t;document.title=t+' | Área do Funcionário · WCOVALI';post=[];$('#view').innerHTML=V[view]();post.forEach(fn=>fn());

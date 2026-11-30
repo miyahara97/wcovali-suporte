@@ -54,3 +54,6 @@ body.portal{min-height:100vh}
 }
 .kpi b{font-size:clamp(1.3rem,1.7vw,1.7rem);white-space:nowrap}
 .mm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;text-align:center}.mm div{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.mm small{display:block;color:var(--mut);font-size:.74rem}.mm b{font-family:var(--fd);font-size:1.15rem}
+.flt{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:10px}.flt .inp{min-height:40px}
+@media (max-width:900px){.flt{grid-template-columns:1fr 1fr}.flt .inp:first-child{grid-column:1/-1}}
+.mut{color:var(--mut)}#t-sel td{vertical-align:top}

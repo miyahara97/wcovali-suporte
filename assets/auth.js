@@ -24,14 +24,15 @@ async function entrar(area,login,pw){
     const k=await kek(pw,b2u(u.salt),D.iter);
     const raw=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(u.iv)},k,b2u(u.key)));
     const p=await abre(raw,u.p);
-    let avisos=[],escalas=[],usuarios=[];
+    let avisos=[],escalas=[],usuarios=[],sellers=null;
     if(u.role!=='fornecedor'){
       try{avisos=await abre(raw,await getJSON('/data/avisos.json'))}catch(e){}
+      try{sellers=await abre(raw,await getJSON('/data/sellers.json'))}catch(e){}
       try{escalas=await abre(raw,await getJSON('/data/escalas.json'))}catch(e){}
       if(u.role==='admin'){for(const x of D.users){try{const pp=await abre(raw,x.p);usuarios.push({login:x.login,role:x.role,ativo:x.active!==false,nome:pp.name||x.login,tel:pp.tel||''})}catch(e){usuarios.push({login:x.login,role:x.role,ativo:x.active!==false,nome:x.login,tel:''})}}}
     }
     trvSet({n:0,ate:0});
-    const s={login:u.login,role:u.role,nome:p.name||u.login,cliente:p.cliente||'',avisos,escalas,usuarios,exp:fimDoDia()};
+    const s={login:u.login,role:u.role,nome:p.name||u.login,cliente:p.cliente||'',avisos,escalas,usuarios,sellers,exp:fimDoDia()};
     try{localStorage.setItem(SK,JSON.stringify(s))}catch(e){}
     return s;
   }catch(e){
