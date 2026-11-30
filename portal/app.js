@@ -9,9 +9,9 @@ const ICON={
  financeiro:'<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.3M12 6.5V8m0 8v1.5"/>',
  equipe:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.2-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
  ocorrencias:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',avisos:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
- rotas:'<path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.800-6 10-6 10z"/><circle cx="12" cy="11" r="2.200"/>',usuarios:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.5-6 8-6s6.4 2 8 6"/>'};
-const NAV=[['visao','Visão geral'],['operacao','Operação'],['rotas','Rotas'],['performance','Performance'],['forecast','Previsão'],['clientes','Clientes'],['financeiro','Financeiro'],['equipe','Equipe'],['ocorrencias','Ocorrências'],['avisos','Avisos'],['usuarios','Acessos']];
-const ACC={admin:NAV.map(x=>x[0]),colaborador:['visao','operacao','rotas','performance','forecast','clientes','equipe','ocorrencias','avisos'],ajudante:['operacao','equipe','avisos'],motorista:['performance','avisos']};
+ validacao:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',rotas:'<path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.800-6 10-6 10z"/><circle cx="12" cy="11" r="2.200"/>',usuarios:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.5-6 8-6s6.4 2 8 6"/>'};
+const NAV=[['visao','Visão geral'],['operacao','Operação'],['rotas','Rotas'],['validacao','Validação de rota'],['performance','Performance'],['forecast','Previsão'],['clientes','Clientes'],['financeiro','Financeiro'],['equipe','Equipe'],['ocorrencias','Ocorrências'],['avisos','Avisos'],['usuarios','Acessos']];
+const ACC={admin:NAV.map(x=>x[0]),colaborador:['visao','operacao','rotas','validacao','performance','forecast','clientes','equipe','ocorrencias','avisos'],ajudante:['operacao','equipe','avisos'],motorista:['performance','avisos']};
 const ROLE={admin:'Administrador',colaborador:'Colaborador',ajudante:'Ajudante',motorista:'Motorista',fornecedor:'Cliente'};
 let S=null,view=(V0=>V0||'visao')(location.hash.slice(1)),N=14,post=[];
 const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -27,6 +27,7 @@ const C=n=>getComputedStyle(document.body).getPropertyValue('--'+n).trim()||'#7b
 
 /* ---------- telas ---------- */
 const V={
+validacao(){when('vr-root',e=>WC_VR.mount(e,S));return'<div id="vr-root"></div>'},
 visao(){const k=kpis(N),m=meses[meses.length-1],mp=meses[meses.length-2],dd=WC.ult(N);
  when('c-vol',e=>WCH.linha(e,{labels:dd.map(x=>x.rot),series:[{name:'Entregues',color:C('c1'),data:dd.map(x=>x.entregues),area:true},{name:'Previsto',color:C('c4'),data:dd.map(x=>x.previsto),dash:true}],fmt:f.n,aria:'Volume diário entregue e previsto'}));
  when('c-sla',e=>WCH.anel(e,{size:190,value:k.sla-80,max:20,texto:f.p(k.sla),label:'meta 96,0%',color:k.sla>=96?C('c3'):C('c4'),aria:'SLA de entrega'}));
@@ -132,12 +133,13 @@ usuarios(){const u=S.usuarios&&S.usuarios.length?S.usuarios:[{login:S.login,nome
 };
 
 /* ---------- casca ---------- */
-function shell(){const ok=ACC[S.role]||['avisos'];if(!ok.includes(view))view=ok[0];
+function shell(){const rs=($('.rail')||{}).scrollTop||0,ok=ACC[S.role]||['avisos'];if(!ok.includes(view))view=ok[0];
  $('#app').innerHTML=`<a class="skip" href="#view">Pular para o conteúdo</a><aside class="rail" aria-label="Navegação"><a class="rail-logo" href="/" title="Voltar ao site"><img src="/assets/icone-redondo-512.png" alt="WCOVALI" width="44" height="44"></a><nav>${NAV.filter(n=>ok.includes(n[0])).map(n=>`<button data-v="${n[0]}" ${n[0]===view?'aria-current="page"':''}>${ic(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
  <div class="main"><header class="top"><div><div class="kicker">Torre de controle · ${esc(ROLE[S.role])}</div><h1 id="ttl"></h1></div><div class="top-r"><div class="seg" role="group" aria-label="Período">${[7,14,30].map(n=>`<button data-n="${n}" aria-pressed="${n===N}">${n} dias</button>`).join('')}</div><span class="upd"><i></i>Atualizado ${WC.atualizado}</span><div class="usr"><span class="av">${esc(S.nome.slice(0,1))}</span><div><b>${esc(S.nome)}</b><small>${esc(S.login)}</small></div><button class="btn" id="sair">Sair</button></div></div></header><main id="view" tabindex="-1"></main></div>`;
  $('#sair').onclick=()=>{WC_AUTH.sai();location.reload()};
  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;try{history.replaceState(null,'','#'+view)}catch(e){}shell()});
  document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{N=+b.dataset.n;shell()});
+ const rl=$('.rail');if(rl)rl.scrollTop=rs;
  draw()}
 function draw(){const t=NAV.find(n=>n[0]===view)[1];$('#ttl').textContent=t;document.title=t+' | Área do Funcionário · WCOVALI';post=[];$('#view').innerHTML=V[view]();post.forEach(fn=>fn());
  const flt=(i,t)=>{const x=document.getElementById(i);if(x)x.addEventListener('input',()=>{const q=x.value.toLowerCase();document.querySelectorAll('#'+t+' tbody tr').forEach(r=>r.hidden=q&&!r.textContent.toLowerCase().includes(q))})};flt('f-rot','t-rot');flt('f-eq','t-eq')}
