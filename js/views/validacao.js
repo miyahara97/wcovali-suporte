@@ -90,8 +90,8 @@ const vivo = () => root && document.body.contains(root);
 function carregaLeaflet() {
   if (window.L) return Promise.resolve();
   return leaflet || (leaflet = new Promise((ok, no) => {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/vendor/leaflet.css'; document.head.append(l);
-    const s = document.createElement('script'); s.src = '/assets/vendor/leaflet.js'; s.onload = ok; s.onerror = () => { leaflet = null; no(new Error('mapa')); }; document.head.append(s);
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/vendor/leaflet.css'; document.head.append(l);
+    const s = document.createElement('script'); s.src = 'assets/vendor/leaflet.js'; s.onload = ok; s.onerror = () => { leaflet = null; no(new Error('mapa')); }; document.head.append(s);
   }));
 }
 const derruba = () => { if (mapa) { try { mapa.remove(); } catch (e) { /* já removido */ } mapa = camada = null; } };

@@ -34,11 +34,11 @@ export async function entrar(login, pw) {
   const t = ler(TK) || { n: 0, ate: 0 };
   if (t.ate > Date.now()) throw Object.assign(new Error('bloq'), { min: Math.ceil((t.ate - Date.now()) / 60000) });
   try {
-    const D = await getJSON('/data/users.json');
+    const D = await getJSON('data/users.json');
     const u = D.users.find(x => x.login === norm(login));
     if (!u || u.active === false || !ROLES.includes(u.role)) throw 0;
     /* os arquivos cifrados baixam enquanto a senha é verificada (PBKDF2 é a parte lenta) */
-    const baixa = ['avisos', 'sellers', 'escalas'].map(n => getJSON(`/data/${n}.json`).catch(() => null));
+    const baixa = ['avisos', 'sellers', 'escalas'].map(n => getJSON(`data/${n}.json`).catch(() => null));
     const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(u.iv) }, await kek(pw, b2u(u.salt), D.iter), b2u(u.key)));
     const [perfil, avisos, sel, escalas, usuarios] = await Promise.all([
       abre(raw, u.p),

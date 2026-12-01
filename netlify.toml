@@ -1,9 +1,0 @@
-# Site estático: sem build. Cada push na main publica a raiz do repositório.
-[build]
-  publish = "."
-
-# endereço antigo da área do funcionário
-[[redirects]]
-  from = "/portal/*"
-  to = "/"
-  status = 301

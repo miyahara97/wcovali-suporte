@@ -14,7 +14,7 @@ export function inicia(sessao) {
   S.sellers = auth.sellers();
   const app = $('#app');
   app.innerHTML = `<a class="skip" href="#view">Pular para o conteúdo</a>
-<aside class="rail" aria-label="Navegação"><img class="rail-logo" src="/assets/icone.webp" alt="WCOVALI" width="44" height="44"><nav>${NAV.filter(n => permitidas().includes(n[0])).map(n => `<button data-v="${n[0]}">${icone(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
+<aside class="rail" aria-label="Navegação"><img class="rail-logo" src="assets/icone.webp" alt="WCOVALI" width="44" height="44"><nav>${NAV.filter(n => permitidas().includes(n[0])).map(n => `<button data-v="${n[0]}">${icone(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
 <div class="main"><header class="top"><div><div class="kicker">Torre de controle · ${esc(ROLE[S.role])}</div><h1 id="ttl"></h1></div>
 <div class="top-r"><div class="seg" id="seg" role="group" aria-label="Período" hidden>${[7, 14, 30].map(n => `<button data-n="${n}" aria-pressed="${n === N}">${n} dias</button>`).join('')}</div>
 <span class="upd"><i></i>Atualizado ${atualizado}</span>
