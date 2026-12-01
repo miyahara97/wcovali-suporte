@@ -1,0 +1,803 @@
+"""Robo de exportacao na nuvem (GitHub Actions): iMile (Scan Query > Pickup, estacao DS FM WCL) -> data/coleta-AAAA-MM.json cifrado.
+
+Derivado de "PY - EXPORTAR COLETADO WCL.py" (mesma API e mesma estrategia, que ja funcionam no PC), com estas diferencas:
+  - login e senha vem das variaveis IMILE_LOGIN e IMILE_SENHA (segredos do GitHub), nunca do codigo;
+  - Chrome sem janela (headless) e perfil temporario, em Linux;
+  - em vez de XLSX + parquet no Drive, atualiza os arquivos mensais cifrados (tools/coleta_io.py) com a chave WC_DATA_KEY.
+
+Uso:
+    python tools/exportar_coleta_nuvem.py                          # ontem e hoje
+    python tools/exportar_coleta_nuvem.py --inicio 01/11/2026      # reconstroi desde outra data
+Saida: pasta definida em WC_SAIDA (padrao: data).
+"""
+import argparse
+import base64
+import gzip
+import http.client
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zlib
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+if os.name == "nt":
+    import winreg
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coleta_io  # noqa: E402
+
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        _fluxo.reconfigure(errors="replace")
+
+for _modulo, _pacote in (("websocket", "websocket-client"), ("cryptography", "cryptography")):
+    if importlib.util.find_spec(_modulo) is None:
+        sys.exit(f'ERRO: falta o pacote {_pacote}. Rode: "{sys.executable}" -m pip install {_pacote}')
+import websocket  # noqa: E402
+
+if not hasattr(websocket, "create_connection"):
+    sys.exit(f'ERRO: pacote "websocket" errado. Rode: "{sys.executable}" -m pip uninstall -y websocket && "{sys.executable}" -m pip install websocket-client')
+
+# ---------------------------------------------------------------- configuracao
+IMILE_LOGIN = os.environ.get("IMILE_LOGIN", "")
+IMILE_SENHA = os.environ.get("IMILE_SENHA", "")
+REGIAO_ESPERADA = "DS FM WCL"
+
+CHROME_DEBUG_PORT = 9223  # 9222 e do perfil do NOR no script principal
+CHROME_PROFILE_PATH = os.path.join(tempfile.gettempdir(), "ChromeProfile_WCL")
+
+PASTA_SAIDA = Path(os.environ.get("WC_SAIDA", "data"))
+
+IMILE_LOGIN_URL = "https://ds-login.imile.com"
+LOGIN_MARCADOR = "ds-login"
+IMILE_HOST_MARCADOR = "//ds.imile.com/"
+SCAN_QUERY_URL = "https://ds.imile.com/#/DSOperation/ScanManagement/ScanQuery?listType=Pickup"
+SCAN_QUERY_MARCADOR = "ScanQuery"
+SCAN_QUERY_API = "/lm/express/report/v1/biz/receive/query"
+SELETOR_REGIAO = "div.ProTopbar-ActionItem-text"
+XPATH_USUARIO = '//input[@placeholder="Please enter username" or @placeholder="请输入用户名"]'
+XPATH_SENHA = '//input[@placeholder="Please enter password" or @placeholder="请输入密码"]'
+TEXTOS_BOTAO_LOGIN = ("Login", "登录")
+TEXTOS_BOTAO_QUERY = ("Query", "查询")
+
+SHOW_COUNT = 1000  # iMile recusa >1000 (resultCode 41110)
+MAX_TENTATIVAS_API = 4
+ESPERA_BASE_RETENTATIVA_SEG = 2
+ESPERA_MAX_RETENTATIVA_SEG = 15
+RESULT_CODE_SISTEMA_OCUPADO = "44882"
+HTTP_TRANSITORIOS = {408, 425, 429, 500, 502, 503, 504}
+HTTP_AUTENTICACAO = {401, 403}
+MAX_RODADAS_PAGINACAO = 3
+FETCH_TIMEOUT_SEG = 240
+CDP_TIMEOUT_SEG = 30
+CDP_MARGEM_FETCH_SEG = 30
+PAGE_LOAD_TIMEOUT_SEG = 60
+POLL_SEG = 0.1
+ESPERA_CHROME_SEG = 20
+ESPERA_ESTADO_SEG = 15
+ESPERA_REGIAO_SEG = 15
+ESPERA_HEADERS_SEG = 15
+ESPERA_LOGIN_SEG = 20
+ESPERA_ELEMENTO_SEG = 15
+MAX_TENTATIVAS_CAPTURA = 8
+MAX_LINHAS_XLSX = 1048575
+
+COLUNAS = [
+    ("waybillNo", "Waybill No."),
+    ("scanDate", "Scan Time"),
+    ("clientCode", "Client Code"),
+    ("clientName", "Client Name"),
+    ("sellerId", "Seller ID"),
+    ("sellerName", "Seller Name"),
+    ("scanStation", "Scan Station"),
+    ("operator", "Operator"),
+]
+COLUNAS_TEXTO = {"waybillNo", "sellerId", "clientCode"}
+CHAVES = tuple(c for c, _ in COLUNAS)
+TITULOS = tuple(t for _, t in COLUNAS)
+IDX_STATION = CHAVES.index("scanStation")
+
+
+_OCULTAR = os.environ.get("GITHUB_ACTIONS") == "true" and not os.environ.get("WC_LOG_DETALHADO")
+_VOLUME = re.compile(r"registros|waybill|passou do limite|total|pagina|sem coleta|estacoes inesperadas|Validacao", re.I)
+
+
+def log(msg):
+    msg = str(msg)
+    if _OCULTAR and _VOLUME.search(msg):
+        msg = re.sub(r"\d+", "#", msg)  # numeros de volume nao vao para o log publico
+    print(f"{datetime.now():%H:%M:%S} | {msg}", flush=True)
+
+
+class Erro(RuntimeError):
+    pass
+
+
+class CDPErro(Erro):
+    pass
+
+
+class CDPTimeout(Erro):
+    pass
+
+
+class ApiTransitoria(Erro):
+    pass
+
+
+class ApiAutenticacao(Erro):
+    pass
+
+
+# ---------------------------------------------------------------- Chrome / CDP
+_HTTP_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_DEVTOOLS_URL = f"http://127.0.0.1:{CHROME_DEBUG_PORT}"
+
+
+def _devtools(caminho, metodo="GET", timeout=3.0):
+    req = urllib.request.Request(_DEVTOOLS_URL + caminho, method=metodo)
+    try:
+        with _HTTP_LOCAL.open(req, timeout=timeout) as r:
+            return r.read()
+    except (OSError, http.client.HTTPException) as exc:
+        raise Erro(f"Chrome nao respondeu em {caminho}: {exc}") from exc
+
+
+def _devtools_json(caminho, metodo="GET"):
+    bruto = _devtools(caminho, metodo)
+    try:
+        return json.loads(bruto)
+    except ValueError as exc:
+        raise Erro(f"Resposta invalida do Chrome em {caminho}: {bruto[:200]!r}") from exc
+
+
+def _chrome_ativo():
+    try:
+        _devtools("/json/version", timeout=1.0)
+    except Erro:
+        return False
+    return True
+
+
+def _detectar_chrome_exe():
+    candidatos = [
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+    ]
+    if os.name == "nt":
+        for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(raiz, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") as chave:
+                    candidatos.append(winreg.QueryValue(chave, None))
+            except OSError:
+                pass
+    for caminho in candidatos:
+        if caminho and os.path.isfile(caminho):
+            return caminho
+    for nome in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+        achado = shutil.which(nome)
+        if achado:
+            return achado
+    raise Erro("chrome.exe nao encontrado. Defina o caminho em _detectar_chrome_exe.")
+
+
+def garantir_chrome():
+    if _chrome_ativo():
+        log("Chrome WCL ja aberto na porta de debug. Reaproveitando.")
+        return
+    log("Abrindo o Chrome dedicado do WCL...")
+    os.makedirs(CHROME_PROFILE_PATH, exist_ok=True)
+    cmd = [
+        _detectar_chrome_exe(),
+        f"--remote-debugging-port={CHROME_DEBUG_PORT}",
+        f"--user-data-dir={CHROME_PROFILE_PATH}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--window-size=1366,900",
+        "--lang=en-US",
+        "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    ]
+    nulo = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+    try:
+        if os.name == "nt":
+            subprocess.Popen(cmd, creationflags=0x00000008 | 0x00000200, **nulo)
+        else:
+            subprocess.Popen(cmd, start_new_session=True, **nulo)
+    except OSError as exc:
+        raise Erro(f"Nao consegui iniciar o Chrome: {exc}") from exc
+    prazo = time.monotonic() + ESPERA_CHROME_SEG
+    while time.monotonic() < prazo:
+        if _chrome_ativo():
+            return
+        time.sleep(POLL_SEG)
+    raise Erro(f"Chrome nao respondeu na porta {CHROME_DEBUG_PORT} (perfil {CHROME_PROFILE_PATH}).")
+
+
+class CDP:
+    def __init__(self, url_ws):
+        self._url = url_ws
+        self._ws = None
+        self._id = 0
+        self._conectar()
+
+    def _conectar(self):
+        try:
+            self._ws = websocket.create_connection(self._url, timeout=CDP_TIMEOUT_SEG, suppress_origin=True, skip_utf8_validation=True)
+        except (websocket.WebSocketException, OSError) as exc:
+            self._ws = None
+            raise Erro(f"Nao consegui conectar na aba do Chrome ({self._url}): {exc}") from exc
+
+    def fechar(self):
+        if self._ws is not None:
+            try:
+                self._ws.close()
+            except (websocket.WebSocketException, OSError):
+                pass
+            self._ws = None
+
+    def reconectar(self):
+        self.fechar()
+        self._conectar()
+
+    def comando(self, metodo, parametros=None, timeout=CDP_TIMEOUT_SEG):
+        if self._ws is None:
+            self._conectar()
+        self._id += 1
+        meu_id = self._id
+        prazo = time.monotonic() + timeout
+        try:
+            self._ws.send(json.dumps({"id": meu_id, "method": metodo, "params": parametros or {}}))
+            while True:
+                restante = prazo - time.monotonic()
+                if restante <= 0:
+                    raise websocket.WebSocketTimeoutException("prazo esgotado")
+                self._ws.settimeout(restante)
+                msg = json.loads(self._ws.recv())
+                if msg.get("id") == meu_id:
+                    break
+        except (websocket.WebSocketTimeoutException, TimeoutError) as exc:
+            self.reconectar()
+            raise CDPTimeout(f"Chrome nao respondeu a {metodo} em {timeout:.0f}s.") from exc
+        except (websocket.WebSocketException, OSError) as exc:
+            self.fechar()
+            raise Erro(f"Conexao com o Chrome perdida durante {metodo}: {exc}") from exc
+        except ValueError as exc:
+            self.reconectar()
+            raise Erro(f"Mensagem invalida do Chrome durante {metodo}: {exc}") from exc
+        if msg.get("error"):
+            raise CDPErro(f"{metodo}: {msg['error'].get('message', msg['error'])}")
+        return msg.get("result") or {}
+
+    def avaliar(self, expressao, aguardar_promise=False, timeout=CDP_TIMEOUT_SEG):
+        r = self.comando(
+            "Runtime.evaluate",
+            {"expression": expressao, "returnByValue": True, "awaitPromise": aguardar_promise, "userGesture": True},
+            timeout,
+        )
+        exc = r.get("exceptionDetails")
+        if exc:
+            raise CDPErro((exc.get("exception") or {}).get("description") or exc.get("text") or "erro de JavaScript")
+        return (r.get("result") or {}).get("value")
+
+
+def conectar_aba():
+    abas = [a for a in _devtools_json("/json/list") if isinstance(a, dict) and a.get("type") == "page"]
+    marcadores = (SCAN_QUERY_MARCADOR, IMILE_HOST_MARCADOR, LOGIN_MARCADOR)
+    aba = next((a for m in marcadores for a in abas if m in (a.get("url") or "")), None)
+    if aba is None:
+        aba = _devtools_json("/json/new?about:blank", metodo="PUT")
+        log("Aba propria aberta para o iMile.")
+    else:
+        log("Aba do iMile ja aberta. Reaproveitando.")
+    id_aba = aba.get("id")
+    if not id_aba:
+        raise Erro(f"Chrome devolveu uma aba sem identificador: {aba!r:.200}")
+    _devtools(f"/json/activate/{id_aba}")
+    return CDP(aba.get("webSocketDebuggerUrl") or f"ws://127.0.0.1:{CHROME_DEBUG_PORT}/devtools/page/{id_aba}")
+
+
+def esperar(cdp, expressao, timeout):
+    prazo = time.monotonic() + timeout
+    while True:
+        try:
+            valor = cdp.avaliar(expressao, timeout=5)
+        except CDPErro as exc:
+            if "SyntaxError" in str(exc):
+                raise
+            valor = None
+        except CDPTimeout:
+            valor = None
+        if valor:
+            return valor
+        if time.monotonic() >= prazo:
+            return None
+        time.sleep(POLL_SEG)
+
+
+def url_atual(cdp):
+    try:
+        return cdp.avaliar("location.href", timeout=5) or ""
+    except (CDPErro, CDPTimeout):
+        return ""
+
+
+# ---------------------------------------------------------------- JS
+def js_xpath(xpath):
+    return f"document.evaluate({json.dumps(xpath, ensure_ascii=False)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue"
+
+
+def xpath_por_texto(textos):
+    cond = " or ".join(f'normalize-space(text())="{t}"' for t in textos)
+    return f"//*[self::button or self::span or self::div or self::a][{cond}]"
+
+
+def js_focar(el):
+    return "(() => { const e = " + el + "; if (!e) return false; e.focus(); if (e.select) e.select(); return document.activeElement === e; })()"
+
+
+def js_valor(el):
+    return "(() => { const e = " + el + "; return e ? e.value : null; })()"
+
+
+def js_definir(el, valor):
+    v = json.dumps(valor, ensure_ascii=False)
+    return (
+        "(() => { const e = " + el + "; if (!e) return false; "
+        "Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, " + v + "); "
+        "e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); "
+        "return e.value === " + v + "; })()"
+    )
+
+
+def preencher_campo(cdp, el, valor, rotulo):
+    if valor and cdp.avaliar(js_focar(el)):
+        cdp.comando("Input.insertText", {"text": valor})
+    if cdp.avaliar(js_valor(el)) == valor:
+        return
+    if not cdp.avaliar(js_definir(el, valor)):
+        raise Erro(f"Nao consegui preencher o campo de {rotulo}.")
+
+
+JS_ESTADO = """(() => {
+    if (window.__coletaNav) return null;
+    if (location.href.includes(%s)) {
+        return %s ? 'login' : null;
+    }
+    for (const e of document.querySelectorAll(%s)) {
+        if ((e.innerText || '').includes('|')) return 'logado';
+    }
+    return null;
+})()""" % (json.dumps(LOGIN_MARCADOR), js_xpath(XPATH_USUARIO), json.dumps(SELETOR_REGIAO))
+
+JS_REGIAO = """(() => {
+    if (window.__coletaNav) return null;
+    for (const e of document.querySelectorAll(%s)) {
+        const t = (e.innerText || '').trim();
+        if (t.includes('|')) return t;
+    }
+    return null;
+})()""" % json.dumps(SELETOR_REGIAO)
+
+JS_FORA_DO_LOGIN = "!location.href.includes(%s)" % json.dumps(LOGIN_MARCADOR)
+JS_EXISTE_USUARIO = "!!" + js_xpath(XPATH_USUARIO)
+
+
+def js_clicar(xpath):
+    return """(() => {
+    const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < r.snapshotLength; i++) {
+        const e = r.snapshotItem(i);
+        if (!e.getClientRects().length) continue;
+        const s = getComputedStyle(e);
+        if (s.visibility === 'hidden' || s.pointerEvents === 'none') continue;
+        const b = e.closest('button');
+        if (e.disabled || (b && b.disabled)) continue;
+        e.click();
+        return true;
+    }
+    return false;
+})()""" % json.dumps(xpath, ensure_ascii=False)
+
+
+JS_CLICAR_LOGIN = js_clicar(xpath_por_texto(TEXTOS_BOTAO_LOGIN))
+JS_CLICAR_QUERY = js_clicar(xpath_por_texto(TEXTOS_BOTAO_QUERY))
+
+JS_CAPTURA_HEADERS = """(() => {
+    window.__hdrMap = {};
+    if (!window.__patchedQueryCapture) {
+        window.__patchedQueryCapture = true;
+        const origOpen = XMLHttpRequest.prototype.open;
+        const origSetHdr = XMLHttpRequest.prototype.setRequestHeader;
+        const origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function(method, url) {
+            this.__url = url;
+            if (url && String(url).indexOf('receive/query') !== -1) { this.__capture = {}; }
+            return origOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
+            if (this.__capture) { this.__capture[name] = value; }
+            return origSetHdr.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function(body) {
+            if (this.__capture) { window.__hdrMap = this.__capture; }
+            return origSend.apply(this, arguments);
+        };
+    }
+    return true;
+})()"""
+
+JS_TEM_HEADERS = "Object.keys(window.__hdrMap || {}).length > 0"
+
+JS_FETCH = """(async () => {
+    const controle = new AbortController();
+    const relogio = setTimeout(() => controle.abort(), %(TIMEOUT)d);
+    try {
+        const r = await fetch(%(URL)s, {
+            method: 'POST',
+            headers: Object.assign({}, window.__hdrMap || {}, {'Content-Type': 'application/json'}),
+            body: %(CORPO)s,
+            signal: controle.signal
+        });
+        if (typeof CompressionStream === 'undefined' || !r.body) {
+            return {http: r.status, gz: false, dados: await r.text()};
+        }
+        const blob = await new Response(r.body.pipeThrough(new CompressionStream('gzip'))).blob();
+        const dataUrl = await new Promise((ok, falha) => {
+            const leitor = new FileReader();
+            leitor.onload = () => ok(leitor.result);
+            leitor.onerror = () => falha(leitor.error);
+            leitor.readAsDataURL(blob);
+        });
+        return {http: r.status, gz: true, dados: dataUrl.slice(dataUrl.indexOf(',') + 1)};
+    } catch (e) {
+        return {erro: (e && e.name === 'AbortError') ? 'sem resposta em ' + (%(TIMEOUT)d / 1000) + 's' : String((e && e.message) || e)};
+    } finally {
+        clearTimeout(relogio);
+    }
+})()"""
+
+
+# ---------------------------------------------------------------- sessao iMile
+def verificar_regiao(texto):
+    if texto is None:
+        raise Erro("Indicador de regiao nao encontrado na tela; nao da para confirmar que e DS FM WCL.")
+    if REGIAO_ESPERADA not in texto:
+        raise Erro(f"Regiao atual '{texto}' diferente da esperada '{REGIAO_ESPERADA}'. Troque a regiao no iMile e rode de novo.")
+    log(f"Regiao confirmada: {texto}")
+
+
+class Sessao:
+    def __init__(self, cdp):
+        self.cdp = cdp
+
+    def navegar(self, url):
+        try:
+            self.cdp.avaliar("window.__coletaNav = true", timeout=5)
+        except (CDPErro, CDPTimeout):
+            pass
+        try:
+            r = self.cdp.comando("Page.navigate", {"url": url}, timeout=PAGE_LOAD_TIMEOUT_SEG)
+            if r.get("errorText"):
+                log(f"AVISO: navegacao para {url} retornou {r['errorText']}; seguindo.")
+            if not r.get("loaderId"):
+                self.cdp.comando("Page.reload", {}, timeout=PAGE_LOAD_TIMEOUT_SEG)
+        except CDPTimeout:
+            log(f"AVISO: tempo esgotado carregando {url}; interrompendo o carregamento e seguindo.")
+            try:
+                self.cdp.comando("Page.stopLoading", timeout=5)
+            except (CDPErro, CDPTimeout):
+                pass
+
+    def _login(self):
+        log("Efetuando login...")
+        if not esperar(self.cdp, JS_EXISTE_USUARIO, ESPERA_ELEMENTO_SEG):
+            raise Erro("Campo de usuario nao apareceu na tela de login.")
+        preencher_campo(self.cdp, js_xpath(XPATH_USUARIO), IMILE_LOGIN, "usuario")
+        preencher_campo(self.cdp, js_xpath(XPATH_SENHA), IMILE_SENHA, "senha")
+        if not esperar(self.cdp, JS_CLICAR_LOGIN, ESPERA_ELEMENTO_SEG):
+            raise Erro("Botao Login nao encontrado/clicavel.")
+        if esperar(self.cdp, JS_FORA_DO_LOGIN, ESPERA_LOGIN_SEG) is None:
+            raise Erro("Login nao concluiu: a pagina continua na tela de login (usuario/senha ou verificacao extra).")
+        log("Login efetuado.")
+
+    def abrir_tela(self):
+        self.navegar(SCAN_QUERY_URL)
+        estado = esperar(self.cdp, JS_ESTADO, ESPERA_ESTADO_SEG)
+        if estado is None:
+            log("Tela nao carregou nem redirecionou ao login; tentando pela pagina de login...")
+            self.navegar(IMILE_LOGIN_URL)
+            estado = esperar(self.cdp, JS_ESTADO, ESPERA_ESTADO_SEG)
+        if estado == "login" or (estado is None and LOGIN_MARCADOR in url_atual(self.cdp)):
+            self._login()
+        elif estado == "logado":
+            log("Sessao ja logada.")
+        else:
+            log("AVISO: nao consegui identificar se a sessao esta logada; prosseguindo mesmo assim.")
+        if SCAN_QUERY_MARCADOR not in url_atual(self.cdp):
+            self.navegar(SCAN_QUERY_URL)
+        return esperar(self.cdp, JS_REGIAO, ESPERA_REGIAO_SEG)
+
+    def preparar(self):
+        for tentativa in range(1, MAX_TENTATIVAS_CAPTURA + 1):
+            verificar_regiao(self.abrir_tela())
+            self.cdp.avaliar(JS_CAPTURA_HEADERS)
+            log("Disparando consulta na tela para capturar headers...")
+            if esperar(self.cdp, JS_CLICAR_QUERY, ESPERA_ELEMENTO_SEG) and esperar(self.cdp, JS_TEM_HEADERS, ESPERA_HEADERS_SEG):
+                return
+            log(f"AVISO: headers nao capturados. Tentativa {tentativa}/{MAX_TENTATIVAS_CAPTURA}; recarregando a tela...")
+        raise Erro("Nao consegui capturar os headers de autenticacao (a consulta da tela nao chamou a API).")
+
+
+# ---------------------------------------------------------------- API
+def _texto(v):
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, Decimal):
+        return format(v, "f")
+    return json.dumps(v, ensure_ascii=False, default=str)
+
+
+def _projetar_registro(obj):
+    # object_hook: todo dict com waybillNo vira tupla na ordem das colunas
+    if CHAVES[0] in obj:
+        return tuple(_texto(obj.get(c)) for c in CHAVES)
+    return obj
+
+
+def _inteiro(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, Decimal) and v == v.to_integral_value():
+        return int(v)
+    if isinstance(v, str) and v.strip().isdigit():
+        return int(v.strip())
+    return None
+
+
+def _interpretar(resposta):
+    if not isinstance(resposta, dict):
+        raise ApiTransitoria(f"retorno inesperado do navegador: {resposta!r:.200}")
+    if resposta.get("erro"):
+        raise ApiTransitoria(f"falha de rede: {resposta['erro']}")
+    bruto = resposta.get("dados")
+    if not isinstance(bruto, str):
+        raise ApiTransitoria("resposta sem corpo")
+    try:
+        corpo = gzip.decompress(base64.b64decode(bruto, validate=True)) if resposta.get("gz") else bruto.encode("utf-8")
+    except (ValueError, OSError, EOFError, zlib.error) as exc:
+        raise ApiTransitoria(f"resposta comprimida corrompida ({exc})") from exc
+    status = resposta.get("http")
+    if status in HTTP_AUTENTICACAO:
+        raise ApiAutenticacao(f"HTTP {status}")
+    if status in HTTP_TRANSITORIOS:
+        raise ApiTransitoria(f"HTTP {status}")
+    if status != 200:
+        raise Erro(f"API respondeu HTTP {status}: {corpo[:200]!r}")
+    try:
+        dados = json.loads(corpo, object_hook=_projetar_registro, parse_float=Decimal)
+    except ValueError as exc:
+        raise ApiTransitoria(f"resposta da API nao e JSON valido ({exc})") from exc
+    if not isinstance(dados, dict):
+        raise ApiTransitoria(f"resposta da API inesperada: {corpo[:200]!r}")
+    if dados.get("status") != "success":
+        codigo = str(dados.get("resultCode", ""))
+        if codigo == "00002":  # token expirado -> renovar sessao
+            raise ApiAutenticacao(f"token expirado (resultCode {codigo})")
+        if codigo == RESULT_CODE_SISTEMA_OCUPADO:
+            raise ApiTransitoria(f"sistema ocupado (resultCode {codigo})")
+        raise Erro(f"API retornou erro: {dados.get('message')} (resultCode={codigo})")
+    resultado = dados.get("resultObject") or {}
+    if not isinstance(resultado, dict):
+        raise Erro(f"Estrutura inesperada em resultObject: {resultado!r:.200}")
+    registros = resultado.get("results") or []
+    if not isinstance(registros, list) or any(not isinstance(r, tuple) for r in registros):
+        raise Erro(f"Estrutura inesperada em results: {registros!r:.200}")
+    paginacao = resultado.get("pagination")
+    total = _inteiro(paginacao.get("totalResult")) if isinstance(paginacao, dict) else None
+    return registros, total
+
+
+def consultar_pagina(sessao, pagina, tamanho, inicio, fim, exigir_registros=False):
+    corpo = json.dumps({
+        "currentPage": pagina, "showCount": tamanho, "startTime": inicio, "endTime": fim,
+        "filterSystem": False, "searchNoList": [], "sellerIds": [],
+    })
+    expressao = JS_FETCH % {"TIMEOUT": FETCH_TIMEOUT_SEG * 1000, "URL": json.dumps(SCAN_QUERY_API), "CORPO": json.dumps(corpo)}
+    ultimo_erro = ""
+    for tentativa in range(1, MAX_TENTATIVAS_API + 1):
+        try:
+            resposta = sessao.cdp.avaliar(expressao, aguardar_promise=True, timeout=FETCH_TIMEOUT_SEG + CDP_MARGEM_FETCH_SEG)
+            registros, total = _interpretar(resposta)
+            if exigir_registros and total and not registros:
+                raise ApiTransitoria(f"API informou total {total} mas devolveu 0 registros")
+            return registros, total
+        except (ApiTransitoria, CDPTimeout, CDPErro) as exc:
+            ultimo_erro = str(exc)
+        if tentativa < MAX_TENTATIVAS_API:
+            espera = min(ESPERA_BASE_RETENTATIVA_SEG * 2 ** (tentativa - 1), ESPERA_MAX_RETENTATIVA_SEG)
+            log(f"Consulta da pagina {pagina} falhou: {ultimo_erro}. Tentativa {tentativa}/{MAX_TENTATIVAS_API}. Nova em {espera}s...")
+            time.sleep(espera)
+    raise Erro(f"Consulta da pagina {pagina} falhou apos {MAX_TENTATIVAS_API} tentativas: {ultimo_erro}")
+
+
+def paginar(sessao, primeira, total, inicio, fim):
+    tamanho = len(primeira)
+    melhor = primeira
+    log(f"AVISO: a API cortou a resposta ({tamanho} de {total}). Paginando de {tamanho} em {tamanho}...")
+    for rodada in range(1, MAX_RODADAS_PAGINACAO + 1):
+        if rodada > 1:
+            primeira, total = consultar_pagina(sessao, 1, tamanho, inicio, fim, exigir_registros=True)
+            if total is None or not primeira:
+                raise Erro("A API deixou de informar o total ou devolveu a pagina 1 vazia durante a paginacao.")
+        registros = list(primeira)
+        paginas = -(-total // tamanho)
+        estavel = True
+        for pagina in range(2, paginas + 1):
+            lote, total_pagina = consultar_pagina(sessao, pagina, tamanho, inicio, fim)
+            if total_pagina != total:
+                log(f"AVISO: o total mudou durante a paginacao ({total} -> {total_pagina}).")
+                estavel = False
+                break
+            if not lote:
+                log(f"AVISO: a pagina {pagina} veio vazia antes de completar o total.")
+                break
+            if lote == primeira[:len(lote)]:
+                raise Erro("A API ignora a paginacao (devolveu a pagina 1 de novo).")
+            registros.extend(lote)
+        if estavel and len(registros) == total:
+            return registros
+        if len(registros) > len(melhor):
+            melhor = registros
+        log(f"AVISO: rodada {rodada}/{MAX_RODADAS_PAGINACAO} inconsistente ({len(registros)} de {total}). Refazendo...")
+    raise Erro(f"Nao consegui obter todos os registros ({len(melhor)} de {total}). Arquivo NAO gerado para nao gravar dados incompletos.")
+
+
+def buscar(sessao, inicio, fim):
+    fmt = "%Y-%m-%d %H:%M:%S"
+    try:
+        registros, total = consultar_pagina(sessao, 1, SHOW_COUNT, inicio, fim, exigir_registros=True)
+    except Erro as exc:
+        # HTTP 524: a iMile corta a resposta que passa de ~15 s -> divide o periodo ao meio
+        ini, fi = datetime.strptime(inicio, fmt), datetime.strptime(fim, fmt)
+        if "HTTP 524" not in str(exc) or (fi - ini).total_seconds() < 120:
+            raise
+        meio = (ini + (fi - ini) // 2).replace(microsecond=0)
+        log(f"Janela {inicio} -> {fim}: {exc}. Dividindo em {meio:%H:%M:%S}...")
+        return buscar(sessao, inicio, meio.strftime(fmt)) + buscar(sessao, (meio + timedelta(seconds=1)).strftime(fmt), fim)
+    if total is None:
+        log("AVISO: a API nao informou o total; nao da para confirmar que todos os registros vieram.")
+        return registros
+    if len(registros) >= total:
+        if len(registros) > total:
+            log(f"AVISO: a API devolveu mais registros ({len(registros)}) do que o total informado ({total}).")
+        return registros
+    ini, fi = datetime.strptime(inicio, fmt), datetime.strptime(fim, fmt)
+    if (fi - ini).total_seconds() < 2:
+        return paginar(sessao, registros, total, inicio, fim)
+    meio = (ini + (fi - ini) // 2).replace(microsecond=0)
+    log(f"Janela {inicio} -> {fim} passou do limite ({len(registros)} de {total}). Dividindo em {meio:%H:%M:%S}...")
+    return buscar(sessao, inicio, meio.strftime(fmt)) + buscar(sessao, (meio + timedelta(seconds=1)).strftime(fmt), fim)
+
+
+def buscar_dia(sessao, dia):
+    texto = dia.isoformat()
+    inicio, fim = f"{texto} 00:00:00", f"{texto} 23:59:59"
+    if dia == date.today():
+        fim = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # congela o fim para o total nao crescer durante a paginacao
+    try:
+        return buscar(sessao, inicio, fim)
+    except ApiAutenticacao as exc:
+        log(f"AVISO: a API recusou a autenticacao ({exc}); renovando a sessao e os headers...")
+    sessao.preparar()
+    try:
+        return buscar(sessao, inicio, fim)
+    except ApiAutenticacao as exc:
+        raise Erro(f"A API recusou a autenticacao mesmo apos renovar a sessao ({exc}).") from exc
+
+
+# ---------------------------------------------------------------- validacao + saida
+def validar(registros):
+    """Loga e devolve (distintos, sem_waybill, fora_da_estacao)."""
+    if len(registros) > MAX_LINHAS_XLSX:
+        raise Erro(f"{len(registros)} registros excedem o limite de linhas do Excel ({MAX_LINHAS_XLSX}).")
+    sem_waybill = sum(1 for r in registros if not r[0])
+    distintos = len({r[0] for r in registros if r[0]})
+    fora = [r[IDX_STATION] for r in registros if REGIAO_ESPERADA not in r[IDX_STATION]]
+    log(f"Validacao: {len(registros)} registros, {distintos} waybills distintos, {sem_waybill} sem waybill, "
+        f"{len(fora)} com Scan Station diferente de '{REGIAO_ESPERADA}'.")
+    if not registros:
+        log("AVISO: 0 registros devolvidos pela API (domingo/feriado sem coleta, ou falha). Sera reconferido na proxima execucao.")
+    if fora:
+        contagem = {}
+        for s in fora:
+            contagem[s or "(vazio)"] = contagem.get(s or "(vazio)", 0) + 1
+        log(f"AVISO: estacoes inesperadas: {contagem}")
+    return distintos, sem_waybill, len(fora)
+
+
+# ---------------------------------------------------------------- main
+def _data(texto):
+    return datetime.strptime(texto, "%d/%m/%Y").date()
+
+
+def executar(inicio, fim):
+    if not IMILE_LOGIN or not IMILE_SENHA:
+        raise Erro("Defina os segredos IMILE_LOGIN e IMILE_SENHA.")
+    raw = coleta_io.chave_dados()
+    dias = [inicio + timedelta(days=i) for i in range((fim - inicio).days + 1)]
+    log(f"{len(dias)} dia(s) a exportar: {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}.")
+    garantir_chrome()
+    sessao = Sessao(conectar_aba())
+    sessao.preparar()
+
+    resumo, falhas = [], []
+    for dia in dias:
+        rotulo = dia.strftime("%d/%m/%Y")
+        try:
+            t0 = time.perf_counter()
+            log(f"=== {rotulo} ===")
+            registros = buscar_dia(sessao, dia)
+            distintos, sem_wb, fora = validar(registros)
+            if not registros and dia < date.today() and coleta_io.dia_tem_dados(raw, PASTA_SAIDA, dia):
+                # um 0 num dia que ja tinha dados e quase sempre falha da API: nao apaga o que existe
+                log(f"AVISO {rotulo}: a API devolveu 0 registros, mas o dia ja tinha dados. Mantido.")
+                continue
+            linhas = coleta_io.aplicar_dia(raw, PASTA_SAIDA, dia, registros)
+            log(f"{rotulo}: {len(registros)} registros ({linhas} linhas agregadas) em {time.perf_counter() - t0:.1f}s")
+            resumo.append((rotulo, len(registros), distintos, sem_wb, fora))
+        except Erro as exc:
+            log(f"ERRO em {rotulo}: {exc}")
+            falhas.append(rotulo)
+
+    sessao.cdp.fechar()
+    meses = coleta_io.atualizar_indice(PASTA_SAIDA)
+    log("---------------- RESUMO ----------------")
+    for rotulo, n, distintos, sem_wb, fora in resumo:
+        log(f"{rotulo}: {n} registros | {distintos} waybills | {sem_wb} sem waybill | {fora} fora da estacao")
+    log(f"Meses publicados: {', '.join(meses)}")
+    if falhas:
+        log(f"FALHARAM {len(falhas)} dia(s): {', '.join(falhas)}.")
+        return 1
+    return 0
+
+
+def main():
+    hoje = date.today()
+    p = argparse.ArgumentParser(description="Exporta coletas do iMile (DS FM WCL) para JSON cifrado.")
+    p.add_argument("--inicio", type=_data, default=hoje - timedelta(days=1), help="dd/mm/aaaa (padrao: ontem)")
+    p.add_argument("--fim", type=_data, default=hoje, help="dd/mm/aaaa (padrao: hoje)")
+    args = p.parse_args()
+    if args.inicio > args.fim:
+        sys.exit("ERRO: --inicio e depois de --fim.")
+    return executar(args.inicio, args.fim)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Erro as exc:
+        sys.exit(f"ERRO: {exc}")
+    except KeyboardInterrupt:
+        sys.exit("Interrompido.")

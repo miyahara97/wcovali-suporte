@@ -1,0 +1,90 @@
+# Publica o site no GitHub Pages e, a cada 30 minutos, exporta as coletas do iMile.
+# Os dados de coleta ficam cifrados na branch "dados" (um unico commit, sempre substituido: o historico do repositorio nao cresce).
+name: Publicar site e coletas
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      inicio:
+        description: "Reconstruir coletas desde (dd/mm/aaaa). Vazio = ontem e hoje."
+        required: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar coletas ja publicadas (branch dados)
+        run: |
+          mkdir -p dados
+          if git ls-remote --exit-code --heads origin dados >/dev/null 2>&1; then
+            git fetch --depth=1 origin dados
+            git archive FETCH_HEAD | tar -x -C dados
+          fi
+          ls dados | head -20
+
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requisitos-nuvem.txt
+
+      - name: Exportar coletas do iMile
+        id: exportar
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          IMILE_LOGIN: ${{ secrets.IMILE_LOGIN }}
+          IMILE_SENHA: ${{ secrets.IMILE_SENHA }}
+          WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}
+          WC_SAIDA: dados
+          INICIO: ${{ github.event.inputs.inicio }}
+        run: |
+          pip install -r tools/requisitos-nuvem.txt
+          python tools/exportar_coleta_nuvem.py ${INICIO:+--inicio "$INICIO"}
+
+      - name: Guardar coletas na branch dados
+        if: github.event_name != 'push' && steps.exportar.outcome != 'skipped' && hashFiles('dados/coleta-index.json') != ''
+        run: |
+          rm -rf /tmp/pub && mkdir /tmp/pub && cp -r dados/. /tmp/pub/
+          cd /tmp/pub
+          git init -q -b dados
+          git config user.name "robo-coletas"
+          git config user.email "robo-coletas@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Coletas $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:dados
+
+      - name: Montar o site
+        run: |
+          mkdir _site
+          tar --exclude=.git --exclude=.github --exclude=tools --exclude=dados --exclude=_site -cf - . | tar -x -C _site
+          if ls dados/coleta-*.json >/dev/null 2>&1; then cp dados/coleta-*.json _site/data/; fi
+          ls _site _site/data
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Publicar
+        id: deploy
+        uses: actions/deploy-pages@v4
