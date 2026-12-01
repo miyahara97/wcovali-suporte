@@ -162,3 +162,10 @@ select.inp option{background:var(--card);color:var(--tx)}
 .btn.pri{color:var(--on-c2)}
 /* Link "Pular para o conteúdo" (aparece ao receber foco): texto escuro no tema escuro */
 .skip{color:var(--on-c2)}
+/* Login: espaçamento do painel e alinhamento com o formulário */
+.lg-art{gap:24px}
+.lg-art small.mut{display:block}
+.lg-art p{margin-top:16px}
+@media (max-width:900px){.lg-art{padding:28px max(24px,calc((100% - 380px)/2))}.lg-form{padding:32px 24px}body:has(#login:not([hidden])) #tema-btn{top:12px;bottom:auto}}
+/* Legenda da rosca: quebra em duas linhas em vez de cortar o rótulo */
+.rl span{white-space:normal;overflow-wrap:anywhere}
