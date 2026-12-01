@@ -1,0 +1,84 @@
+/* Dados de coleta: carrega os meses publicados (cifrados), junta, e calcula previsão e taxas.
+
+   Arquivo mensal (já decifrado), colunar e com dicionário para ficar pequeno:
+     { mes:"2026-12", atualizado:"2026-12-01T14:30:00-03:00",
+       dic:{ c:[clientes], s:[[id,nome],...], o:[operadores] },
+       dia:{ d:[dia do mês], c:[idx cliente], s:[idx seller], o:[idx operador], q:[pacotes] },
+       hora:{ d:[dia do mês], h:[hora], o:[idx operador], q:[pacotes] } }
+   Índice (público, sem dados): data/coleta-index.json = { meses:["2026-11","2026-12"], atualizado:"..." }.
+   Sem índice, o portal mostra dados de demonstração (faixa visível na tela). */
+import * as auth from './auth.js';
+import { SEMANAS } from './config.js';
+import { gerarDemo } from './demo.js';
+
+const HIST_DIAS = 7 * SEMANAS + 7;
+const meses = new Map();               // "2026-12" -> linhas já decodificadas
+let indice = null, versao = '';
+
+/* ---- datas (sempre texto AAAA-MM-DD, que ordena como data) ---- */
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const paraData = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), 12);
+export const addDias = (s, n) => { const d = paraData(s); d.setDate(d.getDate() + n); return iso(d); };
+export const hoje = () => iso(new Date());
+export const diasEntre = (a, b) => { const r = []; for (let d = a; d <= b; d = addDias(d, 1)) r.push(d); return r; };
+const mesDe = s => s.slice(0, 7);
+
+/* ---- carga ---- */
+export async function indiceDados() {
+  try {
+    const r = await fetch('data/coleta-index.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('sem índice');
+    const j = await r.json();
+    if (!j.meses || !j.meses.length) throw new Error('vazio');
+    if (j.atualizado !== versao) { meses.clear(); versao = j.atualizado; }
+    return (indice = { ...j, demo: false });
+  } catch (e) { return (indice = { meses: [], atualizado: '', demo: true }); }
+}
+
+function decodifica(m) {
+  const { dic, dia, hora } = m, [ano, mes] = m.mes.split('-'), dd = n => `${ano}-${mes}-${String(n).padStart(2, '0')}`;
+  const d = [], h = [];
+  for (let i = 0; i < dia.d.length; i++) d.push({ d: dd(dia.d[i]), c: dic.c[dia.c[i]], s: dic.s[dia.s[i]][0], n: dic.s[dia.s[i]][1], o: dic.o[dia.o[i]], q: dia.q[i] });
+  for (let i = 0; i < hora.d.length; i++) h.push({ d: dd(hora.d[i]), h: hora.h[i], o: dic.o[hora.o[i]], q: hora.q[i] });
+  return { dia: d, hora: h };
+}
+
+/* Linhas de [ini - histórico, fim]. `S` é a sessão (a base de sellers deixa a demonstração coerente). */
+export async function carregaPeriodo(S, ini, fim) {
+  const ix = indice || await indiceDados(), de = addDias(ini, -HIST_DIAS);
+  const ds = { dia: [], hora: [], demo: ix.demo, atualizado: ix.atualizado, ini, fim };
+  if (ix.demo) {
+    const g = gerarDemo(S, de, fim); ds.dia = g.dia; ds.hora = g.hora; ds.atualizado = new Date().toISOString();
+  } else {
+    const lista = [...new Set(diasEntre(de, fim).map(mesDe))].filter(m => ix.meses.includes(m));
+    await Promise.all(lista.map(async m => {
+      if (!meses.has(m)) { try { meses.set(m, decodifica(await auth.decifra(`data/coleta-${m}.json`))); } catch (e) { meses.set(m, { dia: [], hora: [] }); } }
+    }));
+    for (const m of lista) { ds.dia.push(...meses.get(m).dia); ds.hora.push(...meses.get(m).hora); }
+  }
+  ds.dia = ds.dia.filter(r => r.d >= de && r.d <= fim); ds.hora = ds.hora.filter(r => r.d >= de && r.d <= fim);
+  /* índice dia -> seller -> pacotes (usado pela previsão) */
+  ds.porDia = new Map();
+  for (const r of ds.dia) { let m = ds.porDia.get(r.d); if (!m) ds.porDia.set(r.d, m = new Map()); m.set(r.s, (m.get(r.s) || 0) + r.q); }
+  ds.temHistorico = ds.porDia.size >= 7;
+  return ds;
+}
+
+/* ---- previsão: média dos últimos N mesmos dias da semana, só para sellers que coletaram em pelo menos 2 deles ---- */
+export function previsaoDia(ds, data) {
+  const dias = []; for (let k = 1; k <= SEMANAS; k++) dias.push(addDias(data, -7 * k));
+  const soma = new Map(), vezes = new Map(), disp = dias.filter(d => ds.porDia.has(d)).length;
+  for (const d of dias) { const m = ds.porDia.get(d); if (m) for (const [s, q] of m) { soma.set(s, (soma.get(s) || 0) + q); vezes.set(s, (vezes.get(s) || 0) + 1); } }
+  const minimo = disp >= 3 ? 2 : 1, out = new Map();
+  for (const [s, q] of soma) if (vezes.get(s) >= minimo) out.set(s, q / vezes.get(s));
+  return out;
+}
+/* faixa observada nos mesmos dias da semana (menor e maior total) */
+export function faixaDia(ds, data) {
+  const t = []; for (let k = 1; k <= SEMANAS; k++) { const m = ds.porDia.get(addDias(data, -7 * k)); if (m) t.push([...m.values()].reduce((a, b) => a + b, 0)); }
+  return t.length ? [Math.min(...t), Math.max(...t)] : [0, 0];
+}
+
+/* ---- agregações simples ---- */
+export const soma = (a, f) => a.reduce((s, x) => s + f(x), 0);
+export const horario = rows => { const t = soma(rows, r => r.q); return t ? soma(rows, r => r.h * r.q) / t : null; };

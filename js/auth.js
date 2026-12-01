@@ -1,11 +1,13 @@
 /* Login do portal. Mesmo esquema de cifra dos arquivos de /data:
    senha -> PBKDF2-SHA256 -> abre a chave do usuário (AES-GCM) -> abre o perfil e os dados compartilhados.
    Bloqueia o aparelho por 2 min após 5 erros. A sessão vale até 23:59 e não guarda a chave nem a senha.
-   A sessão (pequena) fica separada da base de sellers (grande), que só é lida pelas telas que a usam. */
+   A sessão (pequena) fica separada da base de sellers (grande), que só é lida pelas telas que a usam.
+   A chave dos dados fica guardada até 23:59 neste aparelho para abrir as coletas que o robô publica a cada 30 min. */
 const enc = new TextEncoder(), dec = new TextDecoder();
-const SK = 'wc_sessao', SELK = 'wc_sellers', TK = 'wc_tentativas', VERSAO = 3, ROLES = ['admin', 'colaborador', 'ajudante', 'motorista'];
+const SK = 'wc_sessao', SELK = 'wc_sellers', KEYK = 'wc_chave', TK = 'wc_tentativas', VERSAO = 4, ROLES = ['admin', 'colaborador', 'ajudante', 'motorista'];
 
 const b2u = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const u2b = u => btoa(String.fromCharCode(...u));
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 const ler = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* armazenamento bloqueado: segue sem sessão salva */ } };
@@ -25,10 +27,16 @@ const opcional = async (raw, p, vazio) => { try { return await abre(raw, await g
 
 export function sessao() {
   const o = ler(SK);
-  return o && o.v === VERSAO && o.exp > Date.now() ? o : null;
+  return o && o.v === VERSAO && o.exp > Date.now() && localStorage.getItem(KEYK) ? o : null;
+}
+/* abre um arquivo cifrado de /data com a chave guardada no login */
+export async function decifra(caminho) {
+  const k = localStorage.getItem(KEYK);
+  if (!k) throw new Error('sem chave');
+  return abre(b2u(k), await getJSON(caminho));
 }
 export const sellers = () => ler(SELK);
-export function sai() { try { localStorage.removeItem(SK); localStorage.removeItem(SELK); } catch (e) { /* nada a limpar */ } }
+export function sai() { try { localStorage.removeItem(SK); localStorage.removeItem(SELK); localStorage.removeItem(KEYK); } catch (e) { /* nada a limpar */ } }
 
 export async function entrar(login, pw) {
   const t = ler(TK) || { n: 0, ate: 0 };
@@ -54,6 +62,7 @@ export async function entrar(login, pw) {
     const s = { v: VERSAO, login: u.login, role: u.role, nome: perfil.name || u.login, avisos, escalas, usuarios, exp: fimDoDia() };
     gravar(SK, s);
     if (sel) gravar(SELK, sel);
+    try { localStorage.setItem(KEYK, u2b(raw)); } catch (e) { /* sem armazenamento */ }
     return s;
   } catch (e) {
     if (e && e.message === 'http') throw new Error('rede');

@@ -8,15 +8,10 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 /* ---- ícones (um <path> por tela) ---- */
 const ICON = {
   visao: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
-  operacao: '<path d="M3 17h2a2 2 0 1 0 4 0h6a2 2 0 1 0 4 0h1v-5l-3-4h-5v9"/><path d="M3 7h9v10"/>',
   rotas: '<path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
-  validacao: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
-  performance: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  coletas: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   forecast: '<path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/>',
-  clientes: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 10h4a1 1 0 0 1 1 1v10M8 8h3M8 12h3M8 16h3M3 21h18"/>',
   financeiro: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.3M12 6.5V8m0 8v1.5"/>',
-  equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.2-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
-  ocorrencias: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
   avisos: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
   usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.5-6 8-6s6.4 2 8 6"/>',
 };
@@ -36,16 +31,10 @@ const CHIP = { 'Em rota': 'inf', 'Concluída': 'ok', 'Atrasada': 'bad', 'Aguarda
 export const chip = s => `<span class="chip ${CHIP[s] || ''}">${esc(s)}</span>`;
 export const prog = (v, cor) => `<span class="prog"><i style="width:${Math.min(100, v).toFixed(0)}%${cor ? `;background:${cor}` : ''}"></i></span>`;
 export const tabela = (cols, rows, id) => `<div class="tw"${id ? ` id="${id}"` : ''}><table><thead><tr>${cols.map(c => `<th class="${c[1] || ''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-export const campoFiltro = (id, rotulo, ph) => `<label class="sr" for="${id}">${rotulo}</label><input id="${id}" class="inp mb" placeholder="${ph}">`;
 
-/* ---- filtro de tabela por texto: texto da linha calculado uma vez, digitação com debounce ---- */
-export function filtraTabela(inputId, tabelaId) {
-  const inp = document.getElementById(inputId), linhas = document.querySelectorAll(`#${tabelaId} tbody tr`);
-  if (!inp || !linhas.length) return;
-  const txt = Array.from(linhas, r => r.textContent.toLowerCase());
-  let t;
-  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { const q = inp.value.toLowerCase(); linhas.forEach((r, i) => { r.hidden = !!q && !txt[i].includes(q); }); }, 90); });
-}
+/* ---- faixa de aviso quando os dados são de demonstração ---- */
+export const faixaDemo = ds => ds.demo ? '<div class="demo" role="note">Dados de demonstração. As coletas reais aparecem aqui assim que a primeira exportação for publicada.</div>' : '';
+export const cor = i => `hsl(${Math.round(i * 137.508) % 360} 62% 46%)`;
 
 /* ---- paleta do tema atual (lida uma vez por desenho de tela) ---- */
 export function paleta() {

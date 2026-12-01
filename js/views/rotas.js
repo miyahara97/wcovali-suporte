@@ -1,45 +1,82 @@
+/* Rotas: sellers por motorista (previsto x coletado), mapa e base geral. Tudo responde aos filtros. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { esc, kpi, kpis, card, grid, tabela } from '../ui.js';
+import { carregaPeriodo, addDias } from '../coleta.js';
+import { calcula, opcoes } from '../modelo.js';
+import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { localiza, coord, cepValido, naoAchados } from '../geo.js';
+import { criaMapa } from '../mapa.js';
+import { META } from '../config.js';
+import { esc, cor, card, grid, faixaDemo } from '../ui.js';
 
-const QC = { ALTA: 'ok', MEDIA: 'warn', BAIXA: 'bad' }, QL = { ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' };
-const contagem = (L, k) => { const o = {}; for (const x of L) o[x[k]] = (o[x[k]] || 0) + 1; return Object.entries(o).sort((a, b) => b[1] - a[1]); };
-const unicos = (L, k) => [...new Set(L.map(x => x[k]))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-const lista = (id, rotulo, a) => `<label class="sr" for="${id}">${rotulo}</label><select class="inp" id="${id}"><option value="">${rotulo}</option>${a.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
+const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros', 'clientes'], LIM = 150, H = Array.from({ length: 16 }, (_, i) => i + 6);
+const pct = v => v == null ? '<span class="mut">—</span>' : `<b class="${v >= META ? 'ok' : v >= META - 10 ? 'wn' : 'ruim'}">${f.n1(v)}%</b>`;
+const txt = v => v == null ? '—' : f.n1(v) + '%';
+const kpi = (l, v, s) => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s || ''}</span></div></div>`;
 
-export default ({ S, when, depois, C }) => {
-  const D = S.sellers;
-  if (!D || !D.rows) return grid(card('Rotas dos sellers', 'Base de endereços', '<p>A base de sellers ainda não foi publicada para este acesso. Gere <code>data/sellers.json</code> com <code>tools/gerar_sellers.py</code>.</p>', 'g12'));
-  const R = D.rows.map(r => ({ id: r[0], v: r[1], e: r[2], c: r[3], ci: r[4], b: r[5], cep: r[6], rg: r[7], p: r[8], m: r[9], s: r[10], q: r[11], a: r[12] }));
-  const porMot = contagem(R, 'm'), porCid = contagem(R, 'ci');
-  const cidadesDe = new Map(); for (const x of R) { const o = cidadesDe.get(x.m) || {}; o[x.ci] = (o[x.ci] || 0) + 1; cidadesDe.set(x.m, o); }
-  const topCid = m => Object.entries(cidadesDe.get(m)).sort((a, b) => b[1] - a[1]).slice(0, 2).map(z => z[0]).join(', ');
-  const alta = R.filter(x => x.q === 'ALTA').length, rev = R.filter(x => x.a).length;
-  when('c-rm', e => Ch.hbarras(e, { items: porMot.slice(0, 12).map(([n, v]) => ({ label: n, value: v, extra: topCid(n) })), fmt: v => v + ' sellers', color: C.c1 }));
-  when('c-rc', e => Ch.rosca(e, { items: porCid.map(([n, v], i) => ({ label: n, value: v, color: C.ciclo[i % 6] })), centro: String(R.length), sub: 'sellers' }));
-  depois(() => {
-    const t = document.getElementById('t-sel'), box = document.getElementById('f-sel'), cont = document.getElementById('n-sel');
-    const filtros = [['ci', 'f-ci'], ['rg', 'f-rg'], ['m', 'f-m'], ['q', 'f-q']].map(([a, i]) => [a, document.getElementById(i)]);
-    const linhas = [...t.querySelectorAll('tbody tr')], txt = linhas.map(r => r.textContent.toLowerCase());
-    const aplica = () => {
-      const q = box.value.toLowerCase(), ativos = filtros.filter(([, el]) => el.value);
-      let n = 0;
-      linhas.forEach((r, i) => { const ok = ativos.every(([a, el]) => r.dataset[a] === el.value) && (!q || txt[i].includes(q)); r.hidden = !ok; if (ok) n++; });
-      cont.textContent = n + ' de ' + R.length + ' sellers';
-    };
-    let tm; box.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(aplica, 90); });
-    filtros.forEach(([, el]) => el.addEventListener('input', aplica));
-    aplica();
-  });
-  const rows = R.map(x => `<tr data-ci="${esc(x.ci)}" data-rg="${esc(x.rg)}" data-m="${esc(x.m)}" data-q="${x.q}"><td><b>${esc(x.v)}</b><br><small class="mut">${esc(x.id)}</small></td><td>${esc(x.e)}${x.c ? `<br><small class="mut">${esc(x.c)}</small>` : ''}</td><td>${esc(x.b)}</td><td>${esc(x.ci)}</td><td class="num">${esc(x.cep)}</td><td>${esc(x.rg)}</td><td>${esc(x.m)}</td><td>${esc(x.p)}</td><td><span class="chip ${QC[x.q]}" title="${esc(x.a || 'Sem alertas')}">${QL[x.q]} · ${x.s}</span></td></tr>`);
-  const filtro = `<div class="flt"><input id="f-sel" class="inp" placeholder="Buscar vendedor, rua, bairro ou CEP…" aria-label="Buscar">${lista('f-ci', 'Cidade', unicos(R, 'ci'))}${lista('f-rg', 'Região', unicos(R, 'rg'))}${lista('f-m', 'Motorista', unicos(R, 'm'))}<select class="inp" id="f-q" aria-label="Qualidade"><option value="">Qualidade</option><option value="ALTA">Alta</option><option value="MEDIA">Média</option><option value="BAIXA">Baixa</option></select></div><p class="mut" id="n-sel" role="status" aria-live="polite" style="margin:10px 0"></p>`;
-  return kpis(
-    kpi('Sellers mapeados', f.n(R.length), '', 'base de ' + f.dataBR(D.atualizado)),
-    kpi('Motoristas', String(porMot.length), '', 'com rota atribuída'),
-    kpi('Cidades · bairros', porCid.length + ' · ' + unicos(R, 'b').length, '', 'Grande São Paulo Leste'),
-    kpi('Endereços confiáveis', (alta / R.length * 100).toFixed(0) + '%', `<span class="delta ${rev ? 'dn' : 'up'}">${rev} a revisar</span>`, 'validados por CEP')
-  ) + grid(
-    card('Sellers por motorista', '12 maiores rotas · cidades principais ao lado', '<div id="c-rm"></div>', 'g7'),
-    card('Sellers por cidade', 'Distribuição da base', '<div id="c-rc"></div>', 'g5'),
-    card('Base de sellers e endereços', 'Filtre por cidade, região, motorista ou qualidade do endereço', filtro + tabela([['Vendedor'], ['Endereço'], ['Bairro'], ['Cidade'], ['CEP'], ['Região'], ['Motorista'], ['Prioridade'], ['Qualidade']], rows, 't-sel'), 'g12'));
+let solta = () => {}, mapa = null, token = 0;
+export const sai = () => { solta(); token++; if (mapa) { mapa.destroi(); mapa = null; } };
+
+export default ({ S, C, depois, atualizado }) => {
+  const opc = opcoes(S); let ds = null, M = null, mostrar = LIM, busca = '';
+  depois(() => monta());
+
+  async function monta() {
+    const raiz = document.getElementById('rt'); if (!raiz) return;
+    if (mapa) { mapa.destroi(); mapa = null; }
+    ds = ds || await carregaPeriodo(S, addDias(F.ini, -0), F.fim);
+    opc.clientes = [...new Set(ds.dia.map(r => r.c))].sort();
+    raiz.innerHTML = barraFiltros(CAMPOS, opc) + '<div id="res"></div>';
+    solta(); solta = ligaFiltros(raiz, CAMPOS, pinta);
+    pinta();
+  }
+
+  async function pinta() {
+    const my = ++token, el = document.getElementById('res'); if (!el) return;
+    ds = await carregaPeriodo(S, F.ini, F.fim); if (my !== token || !document.getElementById('res')) return;
+    atualizado(ds); mostrar = LIM;
+    M = calcula(S, ds, F); const t = M.tot, cores = new Map(M.motoristas.map((m, i) => [m.nome, cor(i)]));
+    const linhasMot = M.motoristas.map(m => `<tr class="mot ${F.motoristas.has(m.nome) ? 'sel' : ''}" data-m="${esc(m.nome)}" tabindex="0"><td><i class="dot" style="background:${cores.get(m.nome)}"></i><b>${esc(m.nome)}</b></td><td class="num r">${m.sellersPrev}</td><td class="num r">${m.sellersCol}</td><td class="num r">${f.n(m.pacCol)}</td><td class="r">${pct(m.visit)}</td><td class="r">${pct(m.collect)}</td></tr>`).join('');
+    el.innerHTML = faixaDemo(ds) + `<div class="kpis k6">${kpi('Sellers previstos', f.n(t.sellersPrev))}${kpi('Sellers coletados', f.n(t.sellersCol))}${kpi('Pacotes previstos', t.pacPrev ? f.n(Math.round(t.pacPrev)) : '—')}${kpi('Pacotes coletados', f.n(t.pacCol))}${kpi('Visit rate', txt(t.visit), 'meta ' + META + '%')}${kpi('Collect rate', txt(t.collect), 'meta ' + META + '%')}</div>`
+      + grid(
+        card('Mapa das coletas', '<span id="geo-st">Cheio = coletado · contorno = pendente</span>', '<div id="rt-map" role="img" aria-label="Mapa dos sellers por motorista"></div>', 'g7'),
+        card('Motoristas', 'Clique para filtrar', `<div class="tw tw-m"><table><thead><tr><th>Motorista</th><th class="r" title="Sellers previstos">Prev.</th><th class="r" title="Sellers coletados">Col.</th><th class="r">Pacotes</th><th class="r">Visit</th><th class="r">Collect</th></tr></thead><tbody>${linhasMot || '<tr><td colspan="6" class="vazio">Nenhum motorista nos filtros.</td></tr>'}</tbody></table></div>`, 'g5'),
+        card('Pacotes por dia', 'Coletado no período', '<div id="c-d"></div>', 'g6'),
+        card('Pacotes por hora', 'Coletado no período', '<div id="c-h"></div>', 'g6'),
+        card('Base geral', 'Previsto e coletado por seller no período', `<div class="bsc"><input id="bs" class="inp" placeholder="Buscar vendedor, endereço, bairro, cidade ou motorista…" aria-label="Buscar na base" value="${esc(busca)}"><span id="bs-n" class="mut" role="status"></span></div><div class="tw tw-b" id="bs-t"></div>`, 'g12'));
+    Ch.limpa();
+    const dias = M.dias, hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
+    Ch.barras(document.getElementById('c-d'), { labels: dias.map(d => d.slice(8) + '/' + d.slice(5, 7)), series: [{ name: 'Coletado', color: C.c1, data: dias.map(d => M.porData.get(d) || 0) }], fmt: f.n, minX: 36, h: 170, legend: false, aria: 'Pacotes por dia' });
+    Ch.linha(document.getElementById('c-h'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: 'Coletado', color: C.c2, data: H.map(h => hm.get(h) || 0), area: true }], fmt: f.n, minX: 30, h: 170, legend: false, aria: 'Pacotes por hora' });
+    tabela(); ligaEventos(el, cores); desenhaMapa(cores, true);
+  }
+
+  function tabela() {
+    const q = busca.toLowerCase(), todos = M.sellers.filter(x => !q || (x.nome + ' ' + x.end + ' ' + x.bairro + ' ' + x.cidade + ' ' + x.motorista).toLowerCase().includes(q)).sort((a, b) => b.col - a.col || a.nome.localeCompare(b.nome, 'pt-BR'));
+    const rows = todos.slice(0, mostrar).map(x => `<tr><td><b>${esc(x.nome)}</b><br><small class="mut">${esc(x.id)}</small></td><td>${esc(x.end)}</td><td>${esc(x.bairro)}</td><td>${esc(x.cidade)}</td><td>${esc(x.motorista)}</td><td class="num r">${x.prev ? f.n(Math.round(x.prev)) : '—'}</td><td class="num r">${f.n(x.col)}</td></tr>`).join('');
+    document.getElementById('bs-t').innerHTML = `<table><thead><tr><th>Vendedor</th><th>Endereço</th><th>Bairro</th><th>Cidade</th><th>Motorista</th><th class="r">Previsto</th><th class="r">Coletado</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${todos.length > mostrar ? `<button class="btn mais" id="bs-mais">Mostrar mais (${f.n(todos.length - mostrar)} restantes)</button>` : ''}`;
+    document.getElementById('bs-n').textContent = f.n(todos.length) + ' sellers';
+  }
+
+  function ligaEventos(el, cores) {
+    const alterna = nome => { if (F.motoristas.has(nome) && F.motoristas.size === 1) F.motoristas.clear(); else { F.motoristas.clear(); F.motoristas.add(nome); } monta(); };
+    el.querySelector('.tw-m').onclick = e => { const tr = e.target.closest('.mot'); if (tr) alterna(tr.dataset.m); };
+    el.querySelector('.tw-m').onkeydown = e => { const tr = e.target.closest('.mot'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); alterna(tr.dataset.m); } };
+    let t; document.getElementById('bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; mostrar = LIM; tabela(); }, 120); };
+    document.getElementById('bs-t').onclick = e => { if (e.target.id === 'bs-mais') { mostrar += LIM * 2; tabela(); } };
+  }
+
+  async function desenhaMapa(cores, ajusta) {
+    const my = token, el = document.getElementById('rt-map'); if (!el) return;
+    mapa = await criaMapa(el); if (!mapa || my !== token) return;
+    const pontos = () => M.sellers.map(x => { const c = coord(cepValido(x.cep)); return c ? { ll: c, cor: cores.get(x.motorista) || '#888', ok: x.col > 0, html: `<b>${esc(x.nome)}</b><br>${esc(x.motorista)}<br>${esc(x.end)}<br>${esc(x.bairro)} · ${esc(x.cidade)}<br>Previsto ${x.prev ? f.n(Math.round(x.prev)) : '—'} · Coletado ${f.n(x.col)}` } : null; }).filter(Boolean);
+    mapa.desenha(pontos(), ajusta);
+    const ceps = M.sellers.map(x => cepValido(x.cep)).filter(Boolean);
+    localiza(ceps, (feito, total) => {
+      if (my !== token || !mapa) return;
+      const st = document.getElementById('geo-st'); if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Cheio = coletado · contorno = pendente' + (naoAchados(ceps) ? ` · ${naoAchados(ceps)} CEP(s) sem localização` : '');
+      mapa.desenha(pontos(), feito >= total);
+    });
+  }
+  return '<div id="rt"><p class="vazio">Carregando…</p></div>';
 };

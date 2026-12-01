@@ -38,7 +38,7 @@ function reativo(el, fn) {
   }
 }
 const legenda=(ss)=>`<div class="ch-leg">${ss.map(s=>`<span><i style="background:${s.color}${s.dash?';opacity:.55':''}"></i>${esc(s.name)}</span>`).join('')}</div>`;
-const tipLinha=(rot,ss,i,fmt)=>`<b>${esc(rot)}</b>`+ss.map(s=>`<div><i style="background:${s.color}"></i>${esc(s.name)}: <b>${esc(fmt(s.data[i]))}</b></div>`).join('');
+const tipLinha=(rot,ss,i,fmt)=>`<b>${esc(rot)}</b>`+ss.filter(s=>s.data[i]!=null).map(s=>`<div><i style="background:${s.color}"></i>${esc(s.name)}: <b>${esc(fmt(s.data[i]))}</b></div>`).join('');
 
 /* ---- linhas / áreas ---- */
 function linha(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
@@ -53,9 +53,9 @@ function linha(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
     const st=passo(n,iw,Math.max(o.minX||0,Math.max(...o.labels.map(l=>String(l).length))*6.4+16));o.labels.forEach((l,i)=>{if((n-1-i)%st===0)s+=`<text x="${X(i)}" y="${h-7}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" class="ch-ax">${esc(l)}</text>`});
     if(o.ref!=null)s+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(o.ref)}" y2="${Y(o.ref)}" class="ch-ref"/>`;
     ss.forEach(se=>{const pts=se.data.map((v,i)=>[X(i),Y(v)]);const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
-      if(se.area)s+=`<path d="${d}L${X(n-1)} ${T+ih}L${X(0)} ${T+ih}Z" fill="${se.color}" opacity=".14"/>`;
+      if(se.area)s+=`<path d="${d}L${X(se.data.length-1)} ${T+ih}L${X(0)} ${T+ih}Z" fill="${se.color}" opacity=".14"/>`;
       s+=`<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.dash?1.6:2.4}" ${se.dash?'stroke-dasharray="5 4" opacity=".7"':''} stroke-linejoin="round" stroke-linecap="round"/>`});
-    const last=ss[0];s+=`<circle cx="${X(n-1)}" cy="${Y(last.data[n-1])}" r="4" fill="${last.color}" class="ch-dot"/>`;
+    ss.slice(0,1).forEach(se=>{const k=se.data.length-1;if(k>=0)s+=`<circle cx="${X(k)}" cy="${Y(se.data[k])}" r="4" fill="${se.color}" class="ch-dot"/>`});
     for(let i=0;i<n;i++){const bw=iw/Math.max(1,n-1);s+=`<rect x="${X(i)-bw/2}" y="${T}" width="${bw}" height="${ih}" fill="transparent" class="ch-hit" data-tip="${esc(tipLinha(o.labels[i],ss,i,fmt))}"/>`}
     s+='</svg>';el.innerHTML=(o.legend===false?'':legenda(ss))+s})}
 
@@ -92,23 +92,8 @@ function rosca(el,o){const it=o.items,tot=it.reduce((a,x)=>a+x.value,0),S=164,r=
 function anel(el,o){const S=o.size||150,r=S/2-14,c=S/2,p=Math.max(0,Math.min(1,o.value/o.max)),L=2*Math.PI*r;
   el.innerHTML=`<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="${esc(o.aria||o.label)}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" class="ch-trk" stroke-width="12"/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${o.color||'var(--c1)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(L*p).toFixed(1)} ${L}" transform="rotate(-90 ${c} ${c})"/><text x="${c}" y="${c+4}" text-anchor="middle" class="ch-big">${esc(o.texto)}</text><text x="${c}" y="${c+22}" text-anchor="middle" class="ch-sm">${esc(o.label)}</text></svg>`}
 
-/* ---- mapa de calor ---- */
-function calor(el,o){const mx=Math.max(...o.data.flat()),mn=Math.min(...o.data.flat());
-  el.innerHTML=`<div class="heat" style="--cols:${o.cols.length}"><span></span>${o.cols.map((c,i)=>`<em>${i%2===0?esc(c):''}</em>`).join('')}${o.rows.map((r,i)=>`<strong>${esc(r)}</strong>${o.data[i].map((v,j)=>{const t=(v-mn)/(mx-mn||1);return`<i style="--t:${t.toFixed(3)}" data-tip="${esc(`<b>${r} · ${o.cols[j]}</b><div>${(o.fmt||(x=>x))(v)}</div>`)}"></i>`}).join('')}`).join('')}</div>`}
-
 /* ---- linha de tendência minúscula ---- */
 function mini(data,color,w=96,h=28){const mx=Math.max(...data),mn=Math.min(...data),n=data.length;const X=i=>2+i*(w-4)/(n-1),Y=v=>h-3-(v-mn)/(mx-mn||1)*(h-6);
   const d=data.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');return`<svg class="mini" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(n-1)}" cy="${Y(data[n-1])}" r="2.6" fill="${color}"/></svg>`}
 
-/* ---- dispersão ---- */
-function dispersao(el,o){const h=o.h||260;reativo(el,W=>{
-  const xs=o.pontos.map(p=>p.x),ys=o.pontos.map(p=>p.y);const x0=Math.floor(Math.min(...xs)),x1=Math.ceil(Math.max(...xs)),y0=Math.floor(Math.min(...ys)),y1=Math.ceil(Math.max(...ys));
-  const L=44,Rr=14,T=10,B=34,iw=W-L-Rr,ih=h-T-B,X=v=>L+(v-x0)/(x1-x0||1)*iw,Y=v=>T+ih-(v-y0)/(y1-y0||1)*ih;
-  let s=`<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="${esc(o.aria||'Dispersão')}">`;
-  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" class="ch-grid"/><text x="${L-8}" y="${y+4}" text-anchor="end" class="ch-ax">${esc(v.toFixed(0))}</text>`}
-  for(let i=0;i<=4;i++){const v=x0+(x1-x0)*i/4;s+=`<text x="${X(v)}" y="${h-16}" text-anchor="middle" class="ch-ax">${esc(v.toFixed(0))}</text>`}
-  s+=`<text x="${L+iw/2}" y="${h-2}" text-anchor="middle" class="ch-sm">${esc(o.xLabel||'')}</text>`;
-  o.pontos.forEach(p=>{s+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="6" fill="${p.color||'var(--c1)'}" opacity=".85" class="ch-pt" data-tip="${esc(`<b>${esc(p.nome)}</b><div>${o.xLabel}: ${n1(p.x)}</div><div>${o.yLabel}: ${n1(p.y)}</div>`)}"/>`});
-  s+='</svg>';el.innerHTML=s})}
-
-export { linha, barras, hbarras, rosca, anel, calor, mini, dispersao, limpa };
+export { linha, barras, hbarras, rosca, anel, mini, limpa };
