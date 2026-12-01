@@ -89,9 +89,12 @@ ESPERA_HEADERS_SEG = 15
 ESPERA_LOGIN_SEG = 20
 ESPERA_ELEMENTO_SEG = 15
 MAX_TENTATIVAS_CAPTURA = 8
-MAX_CLIQUES_QUERY = 3
-REINTENTO_CLIQUE_SEG = 4
+MAX_CLIQUES_QUERY = 4
+REINTENTO_CLIQUE_SEG = 3
 ESPERA_EXTRA_SEG = 2
+ESPERA_CAPTURA_SEG = 15
+OCIOSA_SEG = 0.8
+ESPERA_OCIOSA_MAX_SEG = 5
 HEADERS_IGNORADOS = {"content-length", "host", "cookie", "origin", "referer", "accept-encoding", "connection", "content-type"}
 MAX_LINHAS_XLSX = 1048575
 
@@ -238,6 +241,13 @@ class CDP:
         self._id = 0
         self.rede = {}
         self.extras = {}
+        self.setup = []
+        self._replay = False
+        self.contagem = {}
+        self.urls_imile = []
+        self.pendentes = set()
+        self.atividade = time.monotonic()
+        self.requisicoes = 0
         self._conectar()
 
     def _conectar(self):
@@ -246,6 +256,14 @@ class CDP:
         except (websocket.WebSocketException, OSError) as exc:
             self._ws = None
             raise Erro(f"Nao consegui conectar na aba do Chrome ({self._url}): {exc}") from exc
+        if self.setup and not self._replay:
+            self._replay = True
+            try:
+                for metodo, parametros in self.setup:
+                    self.comando(metodo, parametros)
+            finally:
+                self._replay = False
+            log("AVISO: conexao com o Chrome refeita; Network.enable e patch reaplicados.")
 
     def fechar(self):
         if self._ws is not None:
@@ -289,18 +307,35 @@ class CDP:
             raise CDPErro(f"{metodo}: {msg['error'].get('message', msg['error'])}")
         return msg.get("result") or {}
 
+    def registrar(self, metodo, parametros=None):
+        self.setup.append((metodo, parametros))
+        self.comando(metodo, parametros)
+
     def _evento(self, msg):
         metodo = msg.get("method")
+        if not metodo or not metodo.startswith("Network."):
+            return
+        self.contagem[metodo] = self.contagem.get(metodo, 0) + 1
+        p = msg.get("params") or {}
         if metodo == "Network.requestWillBeSent":
-            p = msg.get("params") or {}
             req = p.get("request") or {}
-            if "receive/query" in (req.get("url") or "") and req.get("method") != "OPTIONS":
-                self.rede.setdefault(p.get("requestId"), {"em": time.monotonic()})["headers"] = dict(req.get("headers") or {})
+            url = (req.get("url") or "").split("?")[0]
+            self.requisicoes += 1
+            self.pendentes.add(p.get("requestId"))
+            self.atividade = time.monotonic()
+            if "imile" in url and url not in self.urls_imile and len(self.urls_imile) < 40:
+                self.urls_imile.append(url)
+            if "receive/query" in url and req.get("method") != "OPTIONS":
+                info = self.rede.setdefault(p.get("requestId"), {"em": time.monotonic()})
+                info["headers"] = dict(req.get("headers") or {})
+                info["url"] = url
         elif metodo == "Network.requestWillBeSentExtraInfo":
-            p = msg.get("params") or {}
             self.extras[p.get("requestId")] = dict(p.get("headers") or {})
             if len(self.extras) > 300:
                 self.extras.pop(next(iter(self.extras)))
+        elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
+            self.pendentes.discard(p.get("requestId"))
+            self.atividade = time.monotonic()
 
     def escutar(self, tempo):
         if self._ws is None:
@@ -325,16 +360,29 @@ class CDP:
     def limpar_rede(self):
         self.rede.clear()
         self.extras.clear()
+        self.contagem.clear()
+        self.urls_imile.clear()
+        self.pendentes.clear()
+        self.requisicoes = 0
+        self.atividade = time.monotonic()
+
+    def ociosa(self, segundos):
+        return not self.pendentes and time.monotonic() - self.atividade >= segundos
+
+    def resumo_rede(self):
+        eventos = ", ".join(f"{k.split('.')[1]}={v}" for k, v in sorted(self.contagem.items())) or "nenhum evento Network recebido"
+        urls = "; ".join(self.urls_imile[-8:]) or "nenhuma"
+        return f"{self.requisicoes} requisicoes de rede ({eventos}). URLs imile: {urls}"
 
     def cabecalhos_query(self):
-        """None: a tela ainda nao chamou a API. dict: headers da primeira chamada (pode vir vazio se so ha cookies)."""
+        """None: a tela ainda nao chamou a API. (headers, url): primeira chamada (headers pode vir vazio se so ha cookies)."""
         for id_req, info in self.rede.items():
             if "headers" not in info:
                 continue
             bruto = {**self.extras.get(id_req, {}), **info["headers"]}
             limpo = {k: v for k, v in bruto.items() if not k.startswith(":") and k.lower() not in HEADERS_IGNORADOS}
             if limpo or time.monotonic() - info["em"] >= ESPERA_EXTRA_SEG:
-                return limpo
+                return limpo, info.get("url", "")
         return None
 
     def avaliar(self, expressao, aguardar_promise=False, timeout=CDP_TIMEOUT_SEG):
@@ -488,7 +536,7 @@ JS_PATCH_CAPTURA = """(() => {
             return origSetHdr.apply(this, arguments);
         };
         XMLHttpRequest.prototype.send = function(body) {
-            if (this.__capture) { window.__hdrMap = this.__capture; }
+            if (this.__capture) { window.__hdrMap = this.__capture; window.__hdrUrl = String(this.__url).split('?')[0]; }
             return origSend.apply(this, arguments);
         };
         const origFetch = window.fetch;
@@ -504,6 +552,7 @@ JS_PATCH_CAPTURA = """(() => {
                         else { Object.keys(src).forEach(k => { h[k] = src[k]; }); }
                     }
                     window.__hdrMap = h;
+                    window.__hdrUrl = String(url).split('?')[0];
                 }
             } catch (e) {}
             return origFetch.apply(this, arguments);
@@ -512,9 +561,27 @@ JS_PATCH_CAPTURA = """(() => {
     return true;
 })()"""
 
-JS_CAPTURA_HEADERS = JS_PATCH_CAPTURA + "; window.__hdrMap = {}; true"
+JS_CAPTURA_HEADERS = JS_PATCH_CAPTURA + "; window.__hdrMap = {}; window.__hdrUrl = ''; true"
 JS_PRONTO = "document.readyState === 'complete'"
+JS_MENSAGEM_TELA = "(() => { const e = document.querySelector('.ant-message-notice-content, .ant-form-item-explain-error, .ant-notification-notice-message, .el-message'); return e ? (e.innerText || '').trim().slice(0, 160) : ''; })()"
 
+
+def js_estado(xpath):
+    return """(() => {
+    const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    let achou = false;
+    for (let i = 0; i < r.snapshotLength; i++) {
+        const e = r.snapshotItem(i);
+        if (!e.getClientRects().length) continue;
+        achou = true;
+        const b = e.closest('button');
+        if (!(e.disabled || (b && b.disabled))) return 'habilitado';
+    }
+    return achou ? 'desabilitado' : 'ausente';
+})()""" % json.dumps(xpath, ensure_ascii=False)
+
+
+JS_ESTADO_QUERY = js_estado(xpath_por_texto(TEXTOS_BOTAO_QUERY))
 JS_TEM_HEADERS = "Object.keys(window.__hdrMap || {}).length > 0"
 
 JS_FETCH = """(async () => {
@@ -608,37 +675,48 @@ class Sessao:
             self.navegar(SCAN_QUERY_URL)
         return esperar(self.cdp, JS_REGIAO, ESPERA_REGIAO_SEG)
 
-    def _instalar_patch(self):
-        self.cdp.comando("Page.addScriptToEvaluateOnNewDocument", {"source": JS_PATCH_CAPTURA})
+    def _instalar(self):
+        self.cdp.registrar("Network.enable")
+        self.cdp.registrar("Page.addScriptToEvaluateOnNewDocument", {"source": JS_PATCH_CAPTURA})
 
     def _capturar(self):
         cdp = self.cdp
+        cdp.comando("Network.enable")
         cdp.limpar_rede()
         cdp.avaliar(JS_CAPTURA_HEADERS)
-        cliques, clique_em = 0, None
-        prazo = time.monotonic() + ESPERA_ELEMENTO_SEG + ESPERA_HEADERS_SEG
+        cliques, clique_em, ultimo_estado = 0, None, ""
+        inicio = time.monotonic()
+        prazo = inicio + ESPERA_CAPTURA_SEG
         while time.monotonic() < prazo:
             agora = time.monotonic()
-            if cliques < MAX_CLIQUES_QUERY and (clique_em is None or agora - clique_em >= REINTENTO_CLIQUE_SEG):
-                if cdp.avaliar(JS_PRONTO) and cdp.avaliar(JS_CLICAR_QUERY):
+            livre = cdp.ociosa(OCIOSA_SEG) or agora - inicio >= ESPERA_OCIOSA_MAX_SEG
+            if cliques < MAX_CLIQUES_QUERY and (clique_em is None or agora - clique_em >= REINTENTO_CLIQUE_SEG) and livre and cdp.avaliar(JS_PRONTO):
+                estado = cdp.avaliar(JS_ESTADO_QUERY)
+                if estado == "habilitado" and cdp.avaliar(JS_CLICAR_QUERY):
                     cliques += 1
                     clique_em = time.monotonic()
-                    log(f"Consulta disparada na tela (clique {cliques}/{MAX_CLIQUES_QUERY}).")
+                    log(f"Botao Query habilitado; clique {cliques}/{MAX_CLIQUES_QUERY}.")
+                elif estado != ultimo_estado:
+                    log(f"Botao Query: {estado}.")
+                ultimo_estado = estado
             cdp.escutar(POLL_SEG)
-            headers = cdp.cabecalhos_query()
-            if headers is not None:
+            achado = cdp.cabecalhos_query()
+            if achado is not None:
+                headers, url = achado
                 cdp.avaliar("window.__hdrMap = " + json.dumps(headers))
-                log(f"Headers capturados via rede ({len(headers)}).")
+                log(f"Consulta disparada: {url}")
+                log("Headers capturados via CDP.")
                 return True
             if cdp.avaliar(JS_TEM_HEADERS):
+                log(f"Consulta disparada: {cdp.avaliar('window.__hdrUrl') or '(url nao registrada)'}")
                 log("Headers capturados via patch da pagina.")
                 return True
+        log(f"Diagnostico: {cdp.resumo_rede()}. Cliques: {cliques}. Botao Query: {ultimo_estado or 'nao verificado'}. Mensagem na tela: {cdp.avaliar(JS_MENSAGEM_TELA) or 'nenhuma'}.")
         return False
 
     def preparar(self):
         for tentativa in range(1, MAX_TENTATIVAS_CAPTURA + 1):
-            self.cdp.comando("Network.enable")
-            self._instalar_patch()
+            self._instalar()
             verificar_regiao(self.abrir_tela())
             log("Capturando headers da consulta da tela...")
             if self._capturar():

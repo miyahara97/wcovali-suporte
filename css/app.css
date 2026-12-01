@@ -198,8 +198,7 @@ select.inp option{background:var(--card);color:var(--tx)}
 @media (max-width:900px){#rt-map{height:340px}.kpis.k3 .card{padding:12px}}
 
 /* tabelas expandidas (sem rolagem), exportação e legendas sem quebra de texto */
-.tw-x{overflow:visible;max-height:none}.tw-x th{position:static}.tw-x table{table-layout:auto}
-@media (max-width:900px){.tw-x{overflow-x:auto}}
+.tw-x{overflow-x:auto;overflow-y:visible;max-height:none;max-width:100%}.tw-x th{position:static}.tw-x table{table-layout:auto}
 .barra{width:170px}.barra .prog{width:100%}
 .btn.xl{padding:5px 10px;font-size:.76rem;white-space:nowrap}
 .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -222,3 +221,4 @@ select.inp option{background:var(--card);color:var(--tx)}
 .ch-col:hover .ch-guide,.ch-col:hover .ch-dot2{opacity:1}
 .leaflet-tooltip.mp-tip{font:12px/1.4 var(--f);padding:6px 9px;border-radius:8px;border:0;box-shadow:0 8px 22px -10px rgba(0,0,0,.55);color:#0c1831}
 .wc-tip{max-width:340px}.wc-tip div{white-space:nowrap;justify-content:space-between;gap:14px}
+@media (max-width:1280px){.tw-x th,.tw-x td{padding:8px 8px}.tw-x table{font-size:.8rem}}

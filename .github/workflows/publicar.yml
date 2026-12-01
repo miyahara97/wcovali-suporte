@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       inicio:
@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 120
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy3.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -92,6 +92,26 @@ jobs:
           path: _site
       - name: Publicar
         id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Aguardar antes de publicar de novo
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+
+      - name: Publicar (nova tentativa)
+        id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Aguardar antes da ultima tentativa
+        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Publicar (ultima tentativa)
+        id: deploy3
+        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Sinalizar falha na exportacao

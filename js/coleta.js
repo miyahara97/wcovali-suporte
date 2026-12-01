@@ -31,7 +31,7 @@ export async function indiceDados() {
     const j = await r.json();
     if (!j.meses || !j.meses.length) throw new Error('vazio');
     if (j.atualizado !== versao) { meses.clear(); versao = j.atualizado; }
-    return (indice = { ...j, demo: false });
+    return (indice = { ...j, demo: false, semDados: [...new Set([...(j.faltando || []), ...(j.falhas || [])])].sort() });
   } catch (e) { return (indice = { meses: [], atualizado: '', demo: true }); }
 }
 

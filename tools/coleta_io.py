@@ -125,5 +125,12 @@ def atualizar_indice(pasta, raw=None, falhas=None, resolvidos=None):
         except ValueError:
             anteriores = []
     pendentes = sorted((set(falhas or []) | set(anteriores)) - set(dias) - set(resolvidos or []))
-    arq.write_text(json.dumps({"meses": meses, "atualizado": agora(), "primeiro_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "falhas": pendentes}))
+    faltando = []
+    if dias:
+        com_dados, d, fim = set(dias), dt.date.fromisoformat(dias[0]), dt.date.fromisoformat(dias[-1])
+        while d <= fim:
+            if d.weekday() != 6 and d.isoformat() not in com_dados:
+                faltando.append(d.isoformat())
+            d += dt.timedelta(days=1)
+    arq.write_text(json.dumps({"meses": meses, "atualizado": agora(), "primeiro_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "falhas": pendentes, "faltando": faltando}))
     return meses

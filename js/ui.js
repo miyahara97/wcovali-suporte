@@ -48,7 +48,7 @@ export const faixaDemo = ds => ds.demo ? '<div class="demo" role="note">Dados de
 /* faixa no topo das telas: demonstração, ou dias em que a exportação falhou (vem do índice publicado pelo robô) */
 export const faixaDados = ds => {
   if (ds.demo) return faixaDemo(ds);
-  const f = ds.indice && ds.indice.falhas || [];
+  const f = ds.indice && ds.indice.semDados || [];
   return f.length ? `<div class="aviso" role="alert"><b>Dias sem dados:</b> ${f.map(d => d.slice(8) + '/' + d.slice(5, 7)).join(', ')}</div>` : '';
 };
 export const cor = i => `hsl(${Math.round(i * 137.508) % 360} 62% 46%)`;
