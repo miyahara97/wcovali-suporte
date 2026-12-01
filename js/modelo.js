@@ -2,6 +2,7 @@
 import { diasEntre, previsaoDia, soma } from './coleta.js';
 
 const SEM_ROTA = '(sem rota)';
+const nomeMotorista = n => !n ? SEM_ROTA : /^WCL\s*-/i.test(n) ? n : 'WCL - ' + n;
 let cacheBase = null, cacheDe = null;
 
 /* base de rotas: Map id -> {id, nome, end, bairro, cidade, cep, regiao, motorista} */
@@ -9,7 +10,7 @@ export function baseRotas(S) {
   const rows = S && S.sellers && S.sellers.rows;
   if (cacheDe === rows && cacheBase) return cacheBase;
   const m = new Map();
-  for (const r of rows || []) m.set(String(r[0]), { id: String(r[0]), nome: r[1], end: [r[2], r[3]].filter(Boolean).join(' · '), cidade: r[4], bairro: r[5], cep: r[6], regiao: r[7], motorista: r[9] || SEM_ROTA });
+  for (const r of rows || []) m.set(String(r[0]), { id: String(r[0]), nome: r[1], end: [r[2], r[3]].filter(Boolean).join(' · '), cidade: r[4], bairro: r[5], cep: r[6], regiao: r[7], motorista: nomeMotorista(r[9]) });
   cacheDe = rows; return (cacheBase = m);
 }
 

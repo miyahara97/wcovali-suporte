@@ -16,7 +16,7 @@ ws=openpyxl.load_workbook(xlsx).worksheets[0]
 rows=[]
 for r in ws.iter_rows(min_row=2,values_only=True):
     pt=lambda s:str(s or '').split(' | ')[0]
-    rows.append([str(r[0]),r[1],r[2],r[3] or '',r[4],r[5],r[7],r[8],pt(r[9]),str(r[10]).replace('WCL - ',''),r[14],r[15],r[16] or ''])
+    rows.append([str(r[0]),r[1],r[2],r[3] or '',r[4],r[5],r[7],r[8],pt(r[9]),str(r[10]),r[14],r[15],r[16] or ''])
 payload={'cols':['id','vendedor','endereco','compl','cidade','bairro','cep','regiao','prioridade','motorista','score','qualidade','alertas'],'rows':rows,'atualizado':__import__('datetime').date.today().isoformat()}
 iv=os.urandom(12);ct=AESGCM(raw).encrypt(iv,json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode(),None)
 json.dump({'iv':b64(iv),'ct':b64(ct)},open('data/sellers.json','w'))

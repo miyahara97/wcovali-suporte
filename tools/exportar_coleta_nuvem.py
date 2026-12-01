@@ -67,7 +67,7 @@ SELETOR_REGIAO = "div.ProTopbar-ActionItem-text"
 XPATH_USUARIO = '//input[@placeholder="Please enter username" or @placeholder="请输入用户名"]'
 XPATH_SENHA = '//input[@placeholder="Please enter password" or @placeholder="请输入密码"]'
 TEXTOS_BOTAO_LOGIN = ("Login", "登录")
-TEXTOS_BOTAO_QUERY = ("Query", "查询")
+TEXTOS_BOTAO_QUERY = ("query", "consultar", "查询")
 
 SHOW_COUNT = 1000  # iMile recusa >1000 (resultCode 41110)
 MAX_TENTATIVAS_API = 4
@@ -93,6 +93,11 @@ MAX_CLIQUES_QUERY = 4
 REINTENTO_CLIQUE_SEG = 3
 ESPERA_EXTRA_SEG = 2
 ESPERA_CAPTURA_SEG = 15
+ESPERA_TELA_SEG = 10
+ESPERA_TELA_ROTA_SEG = 6
+ESPERA_TELA_MENU_SEG = 5
+ESPERA_TELA_RELOAD_SEG = 15
+MENU_SCAN = ("scan management|scan|扫描管理", "scan query|扫描查询")
 OCIOSA_SEG = 0.8
 ESPERA_OCIOSA_MAX_SEG = 5
 HEADERS_IGNORADOS = {"content-length", "host", "cookie", "origin", "referer", "accept-encoding", "connection", "content-type"}
@@ -443,7 +448,10 @@ def js_xpath(xpath):
     return f"document.evaluate({json.dumps(xpath, ensure_ascii=False)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue"
 
 
-def xpath_por_texto(textos):
+def xpath_por_texto(textos, ci=False):
+    if ci:
+        cond = " or ".join(f'translate(normalize-space(text()),"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")="{t.lower()}"' for t in textos)
+        return f"//*[self::button or self::span or self::div or self::a][{cond}]"
     cond = " or ".join(f'normalize-space(text())="{t}"' for t in textos)
     return f"//*[self::button or self::span or self::div or self::a][{cond}]"
 
@@ -499,12 +507,16 @@ JS_FORA_DO_LOGIN = "!location.href.includes(%s)" % json.dumps(LOGIN_MARCADOR)
 JS_EXISTE_USUARIO = "!!" + js_xpath(XPATH_USUARIO)
 
 
-def js_clicar(xpath):
+MENU_CSS = ".ant-menu, aside, nav, header, [class*='sider' i]"
+
+
+def js_clicar(xpath, fora_do_menu=False):
     return """(() => {
-    const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    const r = document.evaluate(__XPATH__, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     for (let i = 0; i < r.snapshotLength; i++) {
         const e = r.snapshotItem(i);
         if (!e.getClientRects().length) continue;
+        if (__FORA__ && e.closest(__MENU__)) continue;
         const s = getComputedStyle(e);
         if (s.visibility === 'hidden' || s.pointerEvents === 'none') continue;
         const b = e.closest('button');
@@ -513,11 +525,11 @@ def js_clicar(xpath):
         return true;
     }
     return false;
-})()""" % json.dumps(xpath, ensure_ascii=False)
+})()""".replace("__XPATH__", json.dumps(xpath, ensure_ascii=False)).replace("__FORA__", json.dumps(fora_do_menu)).replace("__MENU__", json.dumps(MENU_CSS))
 
 
 JS_CLICAR_LOGIN = js_clicar(xpath_por_texto(TEXTOS_BOTAO_LOGIN))
-JS_CLICAR_QUERY = js_clicar(xpath_por_texto(TEXTOS_BOTAO_QUERY))
+JS_CLICAR_QUERY = js_clicar(xpath_por_texto(TEXTOS_BOTAO_QUERY, True), True)
 
 JS_PATCH_CAPTURA = """(() => {
     window.__hdrMap = window.__hdrMap || {};
@@ -566,22 +578,63 @@ JS_PRONTO = "document.readyState === 'complete'"
 JS_MENSAGEM_TELA = "(() => { const e = document.querySelector('.ant-message-notice-content, .ant-form-item-explain-error, .ant-notification-notice-message, .el-message'); return e ? (e.innerText || '').trim().slice(0, 160) : ''; })()"
 
 
-def js_estado(xpath):
+def js_estado(xpath, fora_do_menu=False):
     return """(() => {
-    const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    const r = document.evaluate(__XPATH__, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     let achou = false;
     for (let i = 0; i < r.snapshotLength; i++) {
         const e = r.snapshotItem(i);
         if (!e.getClientRects().length) continue;
+        if (__FORA__ && e.closest(__MENU__)) continue;
         achou = true;
         const b = e.closest('button');
         if (!(e.disabled || (b && b.disabled))) return 'habilitado';
     }
     return achou ? 'desabilitado' : 'ausente';
-})()""" % json.dumps(xpath, ensure_ascii=False)
+})()""".replace("__XPATH__", json.dumps(xpath, ensure_ascii=False)).replace("__FORA__", json.dumps(fora_do_menu)).replace("__MENU__", json.dumps(MENU_CSS))
 
 
-JS_ESTADO_QUERY = js_estado(xpath_por_texto(TEXTOS_BOTAO_QUERY))
+JS_ESTADO_QUERY = js_estado(xpath_por_texto(TEXTOS_BOTAO_QUERY, True), True)
+
+JS_TELA_SCAN = """(() => {
+    const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    let botao = null;
+    for (let i = 0; i < r.snapshotLength; i++) {
+        const e = r.snapshotItem(i);
+        if (e.getClientRects().length && !e.closest(%s)) { botao = e; break; }
+    }
+    if (!botao) return false;
+    const area = botao.closest('form, .ant-form, [class*="search" i], [class*="filter" i], .ant-card, .ant-pro-card') || botao.parentElement;
+    const base = (area && area.parentElement) || area || document;
+    return [...base.querySelectorAll('input:not([type=hidden]), .ant-select, .ant-picker')].some(x => x.getClientRects().length > 0);
+})()""" % (json.dumps(xpath_por_texto(TEXTOS_BOTAO_QUERY, True), ensure_ascii=False), json.dumps(MENU_CSS))
+
+JS_ROTEAR_HASH = """(() => {
+    window.__coletaNav = false;
+    const alvo = %s;
+    if (location.hash !== alvo) { history.pushState(null, '', location.pathname + location.search + alvo); }
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return location.href.split('?')[0];
+})()""" % json.dumps(SCAN_QUERY_URL[SCAN_QUERY_URL.index("#"):])
+
+JS_ITENS_MENU = """(() => {
+    const itens = [...document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a')]
+        .filter(e => e.getClientRects().length).map(e => (e.innerText || '').trim().replace(/\\s+/g, ' ')).filter(Boolean);
+    return JSON.stringify([...new Set(itens)].slice(0, 25));
+})()"""
+
+
+def js_clicar_menu(padrao):
+    return """(() => {
+    const re = new RegExp(%s, 'i');
+    for (const e of document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a')) {
+        const t = (e.innerText || '').trim().replace(/\\s+/g, ' ');
+        if (e.getClientRects().length && t && re.test(t)) { e.click(); return t; }
+    }
+    return '';
+})()""" % json.dumps(padrao)
+
 JS_TEM_HEADERS = "Object.keys(window.__hdrMap || {}).length > 0"
 
 JS_FETCH = """(async () => {
@@ -675,6 +728,37 @@ class Sessao:
             self.navegar(SCAN_QUERY_URL)
         return esperar(self.cdp, JS_REGIAO, ESPERA_REGIAO_SEG)
 
+    def _tela_montada(self, via, timeout):
+        if esperar(self.cdp, JS_TELA_SCAN, timeout):
+            log(f"Tela Scan Query montada via {via}.")
+            return True
+        return False
+
+    def _garantir_tela(self):
+        cdp = self.cdp
+        cdp.avaliar("window.__coletaNav = false")
+        if self._tela_montada("navegacao", ESPERA_TELA_SEG):
+            return True
+        cdp.avaliar(JS_ROTEAR_HASH)
+        if self._tela_montada("hash", ESPERA_TELA_ROTA_SEG):
+            return True
+        itens = cdp.avaliar(JS_ITENS_MENU) or "[]"
+        log(f"Itens de menu encontrados: {itens}")
+        for padrao in MENU_SCAN:
+            clicado = cdp.avaliar(js_clicar_menu(padrao))
+            if clicado:
+                log(f"Menu clicado: {clicado}")
+            if clicado and self._tela_montada("menu", ESPERA_TELA_MENU_SEG):
+                return True
+        try:
+            cdp.comando("Page.reload", {}, timeout=PAGE_LOAD_TIMEOUT_SEG)
+        except CDPTimeout:
+            log("AVISO: tempo esgotado recarregando a tela; seguindo.")
+        if self._tela_montada("reload", ESPERA_TELA_RELOAD_SEG):
+            return True
+        log(f"Tela Scan Query ausente; URL atual: {url_atual(cdp).split('?')[0]}; titulo: {cdp.avaliar('document.title')}; itens de menu: {cdp.avaliar(JS_ITENS_MENU) or '[]'}")
+        return False
+
     def _instalar(self):
         self.cdp.registrar("Network.enable")
         self.cdp.registrar("Page.addScriptToEvaluateOnNewDocument", {"source": JS_PATCH_CAPTURA})
@@ -692,13 +776,13 @@ class Sessao:
             livre = cdp.ociosa(OCIOSA_SEG) or agora - inicio >= ESPERA_OCIOSA_MAX_SEG
             if cliques < MAX_CLIQUES_QUERY and (clique_em is None or agora - clique_em >= REINTENTO_CLIQUE_SEG) and livre and cdp.avaliar(JS_PRONTO):
                 estado = cdp.avaliar(JS_ESTADO_QUERY)
+                if estado != ultimo_estado:
+                    log(f"Botao Query: {'encontrado' if estado == 'habilitado' else estado}.")
+                ultimo_estado = estado
                 if estado == "habilitado" and cdp.avaliar(JS_CLICAR_QUERY):
                     cliques += 1
                     clique_em = time.monotonic()
-                    log(f"Botao Query habilitado; clique {cliques}/{MAX_CLIQUES_QUERY}.")
-                elif estado != ultimo_estado:
-                    log(f"Botao Query: {estado}.")
-                ultimo_estado = estado
+                    log(f"Botao Query: clicado ({cliques}/{MAX_CLIQUES_QUERY}).")
             cdp.escutar(POLL_SEG)
             achado = cdp.cabecalhos_query()
             if achado is not None:
@@ -711,16 +795,17 @@ class Sessao:
                 log(f"Consulta disparada: {cdp.avaliar('window.__hdrUrl') or '(url nao registrada)'}")
                 log("Headers capturados via patch da pagina.")
                 return True
-        log(f"Diagnostico: {cdp.resumo_rede()}. Cliques: {cliques}. Botao Query: {ultimo_estado or 'nao verificado'}. Mensagem na tela: {cdp.avaliar(JS_MENSAGEM_TELA) or 'nenhuma'}.")
+        log(f"Diagnostico: {cdp.resumo_rede()}. Cliques: {cliques}. Botao Query: {ultimo_estado or 'nao verificado'}. Mensagem na tela: {cdp.avaliar(JS_MENSAGEM_TELA) or 'nenhuma'}. URL atual: {url_atual(cdp).split('?')[0]}; titulo: {cdp.avaliar('document.title')}.")
         return False
 
     def preparar(self):
         for tentativa in range(1, MAX_TENTATIVAS_CAPTURA + 1):
             self._instalar()
             verificar_regiao(self.abrir_tela())
-            log("Capturando headers da consulta da tela...")
-            if self._capturar():
-                return
+            if self._garantir_tela():
+                log("Capturando headers da consulta da tela...")
+                if self._capturar():
+                    return
             log(f"AVISO: headers nao capturados. Tentativa {tentativa}/{MAX_TENTATIVAS_CAPTURA}; recarregando a tela...")
         raise Erro("Nao consegui capturar os headers de autenticacao (a consulta da tela nao chamou a API).")
 
@@ -942,34 +1027,41 @@ def executar(inicio, fim):
     raw = coleta_io.chave_dados()
     dias = [inicio + timedelta(days=i) for i in range((fim - inicio).days + 1)]
     log(f"{len(dias)} dia(s) a exportar: {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}.")
-    garantir_chrome()
-    sessao = Sessao(conectar_aba())
-    sessao.preparar()
 
     resumo, falhas, falhas_iso, resolvidos = [], [], [], []
-    for dia in dias:
-        rotulo = dia.strftime("%d/%m/%Y")
-        try:
-            t0 = time.perf_counter()
-            log(f"=== {rotulo} ===")
-            registros = _buscar_dia_com_retentativa(sessao, dia)
-            distintos, sem_wb, fora = validar(registros)
-            if not registros and dia < date.today() and coleta_io.dia_tem_dados(raw, PASTA_SAIDA, dia):
-                # um 0 num dia que ja tinha dados e quase sempre falha da API: nao apaga o que existe
-                log(f"AVISO {rotulo}: a API devolveu 0 registros, mas o dia ja tinha dados. Mantido.")
+    try:
+        garantir_chrome()
+        sessao = Sessao(conectar_aba())
+        sessao.preparar()
+        for dia in dias:
+            rotulo = dia.strftime("%d/%m/%Y")
+            try:
+                t0 = time.perf_counter()
+                log(f"=== {rotulo} ===")
+                registros = _buscar_dia_com_retentativa(sessao, dia)
+                distintos, sem_wb, fora = validar(registros)
+                if not registros and dia < date.today() and coleta_io.dia_tem_dados(raw, PASTA_SAIDA, dia):
+                    log(f"AVISO {rotulo}: a API devolveu 0 registros, mas o dia ja tinha dados. Mantido.")
+                    resolvidos.append(dia.isoformat())
+                    continue
+                linhas = coleta_io.aplicar_dia(raw, PASTA_SAIDA, dia, registros)
+                log(f"{rotulo}: {len(registros)} registros ({linhas} linhas agregadas) em {time.perf_counter() - t0:.1f}s")
+                resumo.append((rotulo, len(registros), distintos, sem_wb, fora))
                 resolvidos.append(dia.isoformat())
-                continue
-            linhas = coleta_io.aplicar_dia(raw, PASTA_SAIDA, dia, registros)
-            log(f"{rotulo}: {len(registros)} registros ({linhas} linhas agregadas) em {time.perf_counter() - t0:.1f}s")
-            resumo.append((rotulo, len(registros), distintos, sem_wb, fora))
-            resolvidos.append(dia.isoformat())
-        except Erro as exc:
-            log(f"ERRO em {rotulo}: {exc}")
-            falhas.append(rotulo)
-            falhas_iso.append(dia.isoformat())
+            except Erro as exc:
+                log(f"ERRO em {rotulo}: {exc}")
+                falhas.append(rotulo)
+                falhas_iso.append(dia.isoformat())
+        sessao.cdp.fechar()
+    except Erro as exc:
+        log(f"ERRO: {exc}")
+        for dia in dias:
+            if dia.isoformat() not in resolvidos and dia.isoformat() not in falhas_iso:
+                falhas.append(dia.strftime("%d/%m/%Y"))
+                falhas_iso.append(dia.isoformat())
+    finally:
+        meses = coleta_io.atualizar_indice(PASTA_SAIDA, raw, falhas_iso, resolvidos)
 
-    sessao.cdp.fechar()
-    meses = coleta_io.atualizar_indice(PASTA_SAIDA, raw, falhas_iso, resolvidos)
     log("---------------- RESUMO ----------------")
     for rotulo, n, distintos, sem_wb, fora in resumo:
         log(f"{rotulo}: {n} registros | {distintos} waybills | {sem_wb} sem waybill | {fora} fora da estacao")
