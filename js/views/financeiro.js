@@ -2,29 +2,38 @@
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
 import { carregaPeriodo, addDias, diasEntre, soma } from '../coleta.js';
-import { baseRotas } from '../modelo.js';
+import { baseRotas, opcoes } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros } from '../filtros.js';
 import * as P from '../pagto.js';
 import { TARIFA } from '../config.js';
 import { esc, card, grid, kpi, kpis, tabela, faixaDemo } from '../ui.js';
 
+const CAMPOS = ['periodo', 'motoristas', 'clientes'];
 let solta = () => {};
 export const sai = () => solta();
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
 
 export default ({ S, C, depois, atualizado }) => {
-  depois(() => { solta = ligaFiltros(document.getElementById('fn'), ['periodo'], pinta); pinta(); });
+  const opc = opcoes(S);
+  depois(() => monta());
+  async function monta() {
+    const raiz = document.getElementById('fn'); if (!raiz) return;
+    const ds = await carregaPeriodo(S, F.ini, F.fim); if (!document.getElementById('fn')) return;
+    opc.clientes = [...new Set(ds.dia.map(r => r.c))].sort();
+    raiz.innerHTML = barraFiltros(CAMPOS, opc) + '<div id="res"></div>';
+    solta(); solta = ligaFiltros(raiz, CAMPOS, pinta); pinta();
+  }
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const ds = await carregaPeriodo(S, F.ini, F.fim); if (!document.getElementById('res')) return; atualizado(ds);
-    const base = baseRotas(S), rows = ds.dia.filter(r => r.d >= F.ini && r.d <= F.fim), pacotes = soma(rows, r => r.q), receita = pacotes * TARIFA;
+    const base = baseRotas(S), rows = ds.dia.filter(r => r.d >= F.ini && r.d <= F.fim && (!F.clientes.size || F.clientes.has(r.c)) && (!F.motoristas.size || F.motoristas.has((base.get(r.s) || {}).motorista || '(sem rota)'))), pacotes = soma(rows, r => r.q), receita = pacotes * TARIFA;
     /* clientes */
     const cli = new Map(); for (const r of rows) cli.set(r.c, (cli.get(r.c) || 0) + r.q);
     const ult = diasEntre(addDias(F.fim, -13), F.fim), serie = new Map(); for (const r of ds.dia) if (r.d >= ult[0] && r.d <= F.fim) { const a = serie.get(r.c) || {}; a[r.d] = (a[r.d] || 0) + r.q; serie.set(r.c, a); }
     const carteira = [...cli].sort((a, b) => b[1] - a[1]).map(([c, q]) => `<tr><td><b>${esc(c)}</b></td><td class="num r">${f.n(q)}</td><td class="num r">${f.brl2(q * TARIFA)}</td><td class="num r">${f.n1(q / pacotes * 100)}%</td><td class="r">${(() => { const s = ult.map(d => (serie.get(c) || {})[d] || 0); return s.some(Boolean) ? Ch.mini(s, C.c1) : ''; })()}</td></tr>`);
     /* motoristas: dias trabalhados = dias com coleta em algum seller da rota dele */
     const dias = new Map(); for (const r of rows) { const m = (base.get(r.s) || {}).motorista || '(sem rota)'; (dias.get(m) || dias.set(m, new Set()).get(m)).add(r.d); }
-    const nomes = [...new Set([...[...base.values()].map(x => x.motorista), ...dias.keys()])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const nomes = [...new Set([...[...base.values()].map(x => x.motorista), ...dias.keys()])].filter(m => !F.motoristas.size || F.motoristas.has(m)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const aj = P.ajustes(F.ini, F.fim), ajPor = new Map(); for (const a of aj) ajPor.set(a.motorista, (ajPor.get(a.motorista) || 0) + a.valor);
     const total = m => P.padrao(m) * (dias.get(m) ? dias.get(m).size : 0) + (ajPor.get(m) || 0);
     const custo = soma(nomes, total), resultado = receita - custo;
@@ -46,5 +55,5 @@ export default ({ S, C, depois, atualizado }) => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + l], { type: 'text/csv;charset=utf-8' })); a.download = `pagamento-motoristas_${F.ini}_${F.fim}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
   }
-  return `<div id="fn">${barraFiltros(['periodo'], {})}<div id="res"><p class="vazio">Carregando…</p></div></div>`;
+  return '<div id="fn"><p class="vazio">Carregando…</p></div>';
 };

@@ -92,8 +92,12 @@ function rosca(el,o){const it=o.items,tot=it.reduce((a,x)=>a+x.value,0),S=164,r=
 function anel(el,o){const S=o.size||150,r=S/2-14,c=S/2,p=Math.max(0,Math.min(1,o.value/o.max)),L=2*Math.PI*r;
   el.innerHTML=`<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="${esc(o.aria||o.label)}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" class="ch-trk" stroke-width="12"/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${o.color||'var(--c1)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(L*p).toFixed(1)} ${L}" transform="rotate(-90 ${c} ${c})"/><text x="${c}" y="${c+4}" text-anchor="middle" class="ch-big">${esc(o.texto)}</text><text x="${c}" y="${c+22}" text-anchor="middle" class="ch-sm">${esc(o.label)}</text></svg>`}
 
+/* ---- mapa de calor ---- */
+function calor(el,o){const mx=Math.max(...o.data.flat()),mn=Math.min(...o.data.flat());
+  el.innerHTML=`<div class="heat" style="--cols:${o.cols.length}"><span></span>${o.cols.map((c,i)=>`<em>${i%2===0?esc(c):''}</em>`).join('')}${o.rows.map((r,i)=>`<strong>${esc(r)}</strong>${o.data[i].map((v,j)=>{const t=(v-mn)/(mx-mn||1);return`<i style="--t:${t.toFixed(3)}" data-tip="${esc(`<b>${r} · ${o.cols[j]}</b><div>${(o.fmt||(x=>x))(v)}</div>`)}"></i>`}).join('')}`).join('')}</div>`}
+
 /* ---- linha de tendência minúscula ---- */
 function mini(data,color,w=96,h=28){const mx=Math.max(...data),mn=Math.min(...data),n=data.length;const X=i=>2+i*(w-4)/(n-1),Y=v=>h-3-(v-mn)/(mx-mn||1)*(h-6);
   const d=data.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');return`<svg class="mini" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(n-1)}" cy="${Y(data[n-1])}" r="2.6" fill="${color}"/></svg>`}
 
-export { linha, barras, hbarras, rosca, anel, mini, limpa };
+export { linha, barras, hbarras, rosca, anel, calor, mini, limpa };

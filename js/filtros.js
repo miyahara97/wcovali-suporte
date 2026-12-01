@@ -19,6 +19,12 @@ export function intervalo(p) {
 }
 export const rotuloPeriodo = () => (F.preset === 'custom' ? '' : ROTULO[F.preset] + ' · ') + (F.ini === F.fim ? br(F.ini) : br(F.ini) + ' – ' + br(F.fim));
 
+/* ---- estado: algum filtro fora do padrão? o botão "Limpar filtros" aparece e volta tudo ao padrão (período = hoje) ---- */
+export const filtrado = campos => campos.some(k => k === 'periodo' ? F.preset !== 'hoje' : F[k].size > 0);
+export function limpaFiltros(campos) {
+  for (const k of campos) { if (k === 'periodo') { F.preset = 'hoje'; [F.ini, F.fim] = intervalo('hoje'); } else F[k].clear(); }
+}
+
 /* ---- HTML ---- */
 function htmlLista(k, itens) {
   const lbl = LISTAS[k];
@@ -55,7 +61,7 @@ export function ligaFiltros(root, campos, onChange) {
       const k = fl.dataset.f; if (k === 'periodo') { fl.querySelector('.fl-b span').textContent = rotuloPeriodo(); return; }
       const n = F[k].size, i = fl.querySelector('.fl-n'); i.hidden = !n; i.textContent = n; fl.querySelector('.fl-b').classList.toggle('on', n > 0);
     });
-    bar.querySelector('#fl-clr').hidden = !campos.some(k => k !== 'periodo' && F[k].size);
+    bar.querySelector('#fl-clr').hidden = !filtrado(campos);
   };
   const muda = () => { rotulos(); onChange(); };
   bar.querySelectorAll('.fl[data-f]:not([data-f=periodo])').forEach(fl => fl.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = F[fl.dataset.f].has(c.value); }));
@@ -69,7 +75,7 @@ export function ligaFiltros(root, campos, onChange) {
       if (abrir && p.querySelector('.fl-q')) p.querySelector('.fl-q').focus();
       return;
     }
-    if (t.id === 'fl-clr') { campos.forEach(k => { if (k !== 'periodo') F[k].clear(); }); bar.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; }); return muda(); }
+    if (t.id === 'fl-clr') { limpaFiltros(campos); bar.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; }); return muda(); }
     if (t.dataset.act === 'limpa') { const k = fl.dataset.f; F[k].clear(); fl.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; }); return muda(); }
     if (fl && fl.dataset.f === 'periodo') {
       const p = fl.querySelector('.fl-p');
