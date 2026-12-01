@@ -156,3 +156,9 @@ body{min-height:100vh}
 .t-dark{--on-c1:#0a0e24}.t-light{--on-c1:#fff}
 select.inp option{background:var(--card);color:var(--tx)}
 .seg button:focus-visible,.inp:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+/* Painel do login: fundo sempre escuro, então as cores de texto não dependem do tema */
+.lg-art{color:#f1f3ff;--tx:#f1f3ff;--mut:#b4bdea;--line:rgba(255,255,255,.22)}
+/* Botão principal: texto escuro sobre o vermelho claro do tema escuro */
+.btn.pri{color:var(--on-c2)}
+/* Link "Pular para o conteúdo" (aparece ao receber foco): texto escuro no tema escuro */
+.skip{color:var(--on-c2)}
