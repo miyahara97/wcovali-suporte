@@ -56,7 +56,7 @@ function linha(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
       if(se.area)s+=`<path d="${d}L${X(se.data.length-1)} ${T+ih}L${X(0)} ${T+ih}Z" fill="${se.color}" opacity=".14"/>`;
       s+=`<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.dash?1.6:2.4}" ${se.dash?'stroke-dasharray="5 4" opacity=".7"':''} stroke-linejoin="round" stroke-linecap="round"/>`});
     ss.slice(0,1).forEach(se=>{const k=se.data.length-1;if(k>=0)s+=`<circle cx="${X(k)}" cy="${Y(se.data[k])}" r="4" fill="${se.color}" class="ch-dot"/>`});
-    for(let i=0;i<n;i++){const bw=iw/Math.max(1,n-1);s+=`<rect x="${X(i)-bw/2}" y="${T}" width="${bw}" height="${ih}" fill="transparent" class="ch-hit" data-tip="${esc(tipLinha(o.labels[i],ss,i,fmt))}"/>`}
+    for(let i=0;i<n;i++){const bw=iw/Math.max(1,n-1);s+=`<g class="ch-col"><rect x="${X(i)-bw/2}" y="${T}" width="${bw}" height="${ih}" fill="transparent" class="ch-hit" data-tip="${esc(tipLinha(o.labels[i],ss,i,fmt))}"/><line class="ch-guide" x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${T+ih}"/>${ss.filter(se=>se.data[i]!=null).map(se=>`<circle class="ch-dot2" cx="${X(i)}" cy="${Y(se.data[i])}" r="3.5" fill="${se.color}"/>`).join('')}</g>`}
     s+='</svg>';el.innerHTML=(o.legend===false?'':legenda(ss))+s})}
 
 /* ---- barras (agrupadas ou empilhadas) ---- */

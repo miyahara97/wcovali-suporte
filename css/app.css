@@ -215,3 +215,10 @@ select.inp option{background:var(--card);color:var(--tx)}
 .upd i{background:var(--ok)}
 .upd[data-s=warn] i{background:var(--warn);animation:none}.upd[data-s=bad] i{background:var(--bad);animation:none}.upd[data-s=demo] i{background:var(--mut);animation:none}
 .aviso{margin-bottom:12px;padding:8px 12px;border:1px solid var(--warn);border-radius:var(--rs);background:color-mix(in srgb,var(--warn) 16%,var(--card));color:var(--tx);font-size:.8rem}
+
+/* passar o mouse: guia vertical e bolinha fina no ponto; dica do mapa */
+.ch-col .ch-guide{stroke:var(--mut);stroke-width:1;stroke-dasharray:3 3;opacity:0;pointer-events:none}
+.ch-col .ch-dot2{stroke:var(--card);stroke-width:1.5;opacity:0;pointer-events:none}
+.ch-col:hover .ch-guide,.ch-col:hover .ch-dot2{opacity:1}
+.leaflet-tooltip.mp-tip{font:12px/1.4 var(--f);padding:6px 9px;border-radius:8px;border:0;box-shadow:0 8px 22px -10px rgba(0,0,0,.55);color:#0c1831}
+.wc-tip{max-width:340px}.wc-tip div{white-space:nowrap;justify-content:space-between;gap:14px}

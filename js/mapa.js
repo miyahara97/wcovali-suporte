@@ -17,10 +17,16 @@ export async function criaMapa(el) {
   ro.observe(el);
   let ultimo = '';
   return {
-    /* pontos: [{ll:[lat,lng], cor, ok, html}] ; ok=true círculo cheio (coletado), false só contorno (pendente) ; ajusta=true enquadra todos */
-    desenha(pontos, ajusta) {
+    /* pontos: [{ll:[lat,lng], cor, ok, html}] ; ok=true círculo cheio (coletado), false só contorno (pendente) ; ajusta=true enquadra todos
+       linhas: [{cor, pts:[[lat,lng],...]}] traço fino ligando as paradas na ordem em que foram coletadas */
+    desenha(pontos, ajusta, linhas = []) {
       camada.clearLayers();
-      for (const p of pontos) L.circleMarker(p.ll, p.ok ? { radius: 6, weight: 1.5, color: '#fff', fillColor: p.cor, fillOpacity: .95 } : { radius: 6, weight: 2, color: p.cor, fillColor: '#fff', fillOpacity: .55 }).bindPopup(() => p.html).addTo(camada);
+      for (const l of linhas) L.polyline(l.pts, { color: l.cor, weight: 1.2, opacity: .55, interactive: false }).addTo(camada);
+      for (const p of pontos) {
+        const m = L.circleMarker(p.ll, p.ok ? { radius: 5, weight: 1, color: '#fff', fillColor: p.cor, fillOpacity: .95 } : { radius: 5, weight: 1.5, color: p.cor, fillColor: '#fff', fillOpacity: .55 });
+        m.bindTooltip(() => p.html, { sticky: true, direction: 'auto', offset: [0, -4], opacity: 1, className: 'mp-tip' }).bindPopup(() => p.html);
+        m.on('mouseover', () => m.setRadius(8)).on('mouseout', () => m.setRadius(5)).addTo(camada);
+      }
       const chave = pontos.length + ':' + (pontos[0] ? pontos[0].ll : '');
       if (pontos.length && (ajusta || ultimo === '')) mapa.fitBounds(pontos.map(p => p.ll), { padding: [30, 30], maxZoom: 15 });
       ultimo = chave;

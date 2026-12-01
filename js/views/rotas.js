@@ -38,7 +38,7 @@ export default ({ S, C, depois, atualizado }) => {
     const linhasMot = M.motoristas.map(m => `<tr class="mot ${F.motoristas.has(m.nome) ? 'sel' : ''}" data-m="${esc(m.nome)}" tabindex="0"><td><i class="dot" style="background:${cores.get(m.nome)}"></i><b>${esc(m.nome)}</b></td><td class="num r">${m.sellersPrev}</td><td class="num r">${m.sellersCol}</td><td class="num r">${m.pendentes ? `<b class="ruim">${m.pendentes}</b>` : '0'}</td><td class="num r">${f.n(m.pacCol)}</td><td class="r">${pct(m.visit)}</td><td class="r">${pct(m.collect)}</td><td class="num r">${hhmm(m.ult)}</td></tr>`).join('');
     el.innerHTML = faixaDemo(ds) + `<div class="kpis k6">${kpi('Sellers previstos', f.n(t.sellersPrev))}${kpi('Sellers coletados', f.n(t.sellersCol))}${kpi('Pacotes previstos', t.pacPrev ? f.n(Math.round(t.pacPrev)) : '—')}${kpi('Pacotes coletados', f.n(t.pacCol))}${kpi('Visit rate', txt(t.visit), 'meta ' + META + '%')}${kpi('Collect rate', txt(t.collect), 'meta ' + META + '%')}</div>`
       + grid(
-        card('Mapa das coletas', '<span id="geo-st">Cheio = coletado · contorno = pendente</span>', '<div id="rt-map" role="img" aria-label="Mapa dos sellers por motorista"></div>', 'g7'),
+        card('Mapa das coletas', '<span id="geo-st">Cheio = coletado · contorno = pendente · linha fina = ordem das coletas (até 6 motoristas)</span>', '<div id="rt-map" role="img" aria-label="Mapa dos sellers por motorista"></div>', 'g7'),
         card('Motoristas', 'Clique para filtrar', `<div class="tw tw-c" id="t-mot"><table><thead><tr><th>Motorista</th><th class="r" title="Sellers previstos">Prev.</th><th class="r" title="Sellers visitados">Vis.</th><th class="r" title="Sellers pendentes">Pend.</th><th class="r">Pacotes</th><th class="r">Visit</th><th class="r">Collect</th><th class="r" title="Hora do último pacote bipado">Últ. bip</th></tr></thead><tbody>${linhasMot || '<tr><td colspan="8" class="vazio">Nenhum motorista nos filtros.</td></tr>'}</tbody></table></div>`, 'g5', botaoExcel('t-mot', 'Rotas por motorista')),
         card('Pacotes por dia', 'Coletado no período', '<div id="c-d"></div>', 'g6'),
         card('Pacotes por hora', 'Coletado no período', '<div id="c-h"></div>', 'g6'),
@@ -70,13 +70,14 @@ export default ({ S, C, depois, atualizado }) => {
   async function desenhaMapa(cores, ajusta) {
     const my = token, el = document.getElementById('rt-map'); if (!el) return;
     mapa = await criaMapa(el); if (!mapa || my !== token) return;
-    const pontos = () => { const vistos = new Map(); return M.sellers.map(x => { let c = coord(cepValido(x.cep)); if (c) { const k = c[0].toFixed(5) + ',' + c[1].toFixed(5), n = vistos.get(k) || 0; vistos.set(k, n + 1); if (n) { const a = n * 2.399963, d = .00022 * Math.sqrt(n); c = [c[0] + Math.sin(a) * d, c[1] + Math.cos(a) * d]; } } return c ? { ll: c, cor: cores.get(x.motorista) || '#888', ok: x.col > 0, html: `<b>${esc(x.nome)}</b><br>${esc(x.motorista)}<br>${esc(x.end)}<br>${esc(x.bairro)} · ${esc(x.cidade)}<br>Previsto ${x.prev ? f.n(Math.round(x.prev)) : '—'} · Coletado ${f.n(x.col)} · Último bip ${hhmm(x.ult)}` } : null; }).filter(Boolean); };
-    mapa.desenha(pontos(), ajusta);
+    const pontos = () => { const vistos = new Map(); return M.sellers.map(x => { let c = coord(cepValido(x.cep)); if (c) { const k = c[0].toFixed(5) + ',' + c[1].toFixed(5), n = vistos.get(k) || 0; vistos.set(k, n + 1); if (n) { const a = n * 2.399963, d = .00022 * Math.sqrt(n); c = [c[0] + Math.sin(a) * d, c[1] + Math.cos(a) * d]; } } return c ? { ll: c, mot: x.motorista, ult: x.ult, cor: cores.get(x.motorista) || '#888', ok: x.col > 0, html: `<b>${esc(x.nome)}</b><br>${esc(x.motorista)}<br>${esc(x.end)}<br>${esc(x.bairro)} · ${esc(x.cidade)}<br>Previsto ${x.prev ? f.n(Math.round(x.prev)) : '—'} · Coletado ${f.n(x.col)} · Último bip ${hhmm(x.ult)}` } : null; }).filter(Boolean); };
+    const linhas = P => { const por = new Map(); for (const p of P) if (p.ok && p.ult != null) (por.get(p.mot) || por.set(p.mot, []).get(p.mot)).push(p); if (por.size > 6) return []; return [...por.values()].filter(a => a.length > 1).map(a => ({ cor: a[0].cor, pts: a.sort((u, v) => u.ult - v.ult).map(p => p.ll) })); };
+    const P0 = pontos(); mapa.desenha(P0, ajusta, linhas(P0));
     const ceps = M.sellers.map(x => cepValido(x.cep)).filter(Boolean);
     localiza(ceps, (feito, total) => {
       if (my !== token || !mapa) return;
-      const st = document.getElementById('geo-st'); if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Cheio = coletado · contorno = pendente' + (naoAchados(ceps) ? ` · ${naoAchados(ceps)} CEP(s) sem localização` : '');
-      mapa.desenha(pontos(), feito >= total);
+      const st = document.getElementById('geo-st'); if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Cheio = coletado · contorno = pendente · linha fina = ordem das coletas (até 6 motoristas)' + (naoAchados(ceps) ? ` · ${naoAchados(ceps)} CEP(s) sem localização` : '');
+      const P = pontos(); mapa.desenha(P, feito >= total, linhas(P));
     });
   }
   return '<div id="rt"><p class="vazio">Carregando…</p></div>';
