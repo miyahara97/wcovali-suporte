@@ -1,6 +1,6 @@
 /* Casca do portal: menu lateral, barra superior e carregamento de cada tela sob demanda (import dinâmico). */
 import { NAV, ACC, ROLE } from './acesso.js';
-import { $, esc, icone, paleta } from './ui.js';
+import { $, esc, icone, paleta, exporta } from './ui.js';
 import { limpa } from './charts.js';
 import { indiceDados } from './coleta.js';
 import { ATUALIZA_MIN } from './config.js';
@@ -28,6 +28,7 @@ export function inicia(sessao) {
   const tema = $('#tema-btn'); if (tema) $('.top-r').prepend(tema);   // botão de tema discreto no cabeçalho
 
   $('.rail nav').onclick = e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== view) location.hash = b.dataset.v; };
+  $('#view').addEventListener('click', e => { const b = e.target.closest('[data-xlsx]'); if (b) exporta(b.dataset.xlsx, b.dataset.nome || document.title.split(' | ')[0]); });
   $('#sair').onclick = () => { auth.sai(); location.reload(); };
   addEventListener('hashchange', vai);
   document.addEventListener('wc-tema', desenha);

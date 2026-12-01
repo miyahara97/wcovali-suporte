@@ -3,12 +3,12 @@
    Arquivo mensal (já decifrado), colunar e com dicionário para ficar pequeno:
      { mes:"2026-12", atualizado:"2026-12-01T14:30:00-03:00",
        dic:{ c:[clientes], s:[[id,nome],...], o:[operadores] },
-       dia:{ d:[dia do mês], c:[idx cliente], s:[idx seller], o:[idx operador], q:[pacotes] },
+       dia:{ d:[dia do mês], c:[idx cliente], s:[idx seller], o:[idx operador], q:[pacotes], u:[minuto do último bip, opcional] },
        hora:{ d:[dia do mês], h:[hora], o:[idx operador], q:[pacotes] } }
    Índice (público, sem dados): data/coleta-index.json = { meses:["2026-11","2026-12"], atualizado:"..." }.
    Sem índice, o portal mostra dados de demonstração (faixa visível na tela). */
 import * as auth from './auth.js';
-import { SEMANAS } from './config.js';
+import { SEMANAS, CLIENTE_UNICO } from './config.js';
 import { gerarDemo } from './demo.js';
 
 const HIST_DIAS = 7 * SEMANAS + 7;
@@ -38,7 +38,7 @@ export async function indiceDados() {
 function decodifica(m) {
   const { dic, dia, hora } = m, [ano, mes] = m.mes.split('-'), dd = n => `${ano}-${mes}-${String(n).padStart(2, '0')}`;
   const d = [], h = [];
-  for (let i = 0; i < dia.d.length; i++) d.push({ d: dd(dia.d[i]), c: dic.c[dia.c[i]], s: dic.s[dia.s[i]][0], n: dic.s[dia.s[i]][1], o: dic.o[dia.o[i]], q: dia.q[i] });
+  for (let i = 0; i < dia.d.length; i++) d.push({ d: dd(dia.d[i]), c: CLIENTE_UNICO, s: dic.s[dia.s[i]][0], n: dic.s[dia.s[i]][1], o: dic.o[dia.o[i]], q: dia.q[i], u: dia.u && dia.u[i] != null ? dia.u[i] : null });
   for (let i = 0; i < hora.d.length; i++) h.push({ d: dd(hora.d[i]), h: hora.h[i], o: dic.o[hora.o[i]], q: hora.q[i] });
   return { dia: d, hora: h };
 }

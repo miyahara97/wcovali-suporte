@@ -3,7 +3,8 @@
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const PERFIL_H = [0, 0, .01, .03, .07, .1, .12, .12, .1, .1, .1, .09, .07, .05, .03, .01];   // 6h..21h
 const FDIA = [0, 1, 1.04, 1.02, 1.06, 1.08, .4];
-const CLIENTES = ['Shopee', 'Mercado Livre', 'Amazon', 'Magalu', 'Shein'];
+import { CLIENTE_UNICO } from './config.js';
+const CLIENTES = [CLIENTE_UNICO];
 const dstr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function gerarDemo(S, de, fim) {
@@ -19,7 +20,7 @@ export function gerarDemo(S, de, fim) {
       if (R() > s.freq) continue;
       const q = Math.round(s.peso * FDIA[w] * (4 + R() * 5) * (ehHoje ? corte : 1));
       if (q <= 0) continue;
-      dia.push({ d: data, c: s.cli, s: s.id, n: 'Seller ' + s.id, o: s.motorista, q });
+      dia.push({ d: data, c: s.cli, s: s.id, n: 'Seller ' + s.id, o: s.motorista, q, u: Math.round((ehHoje ? 7 * 60 + (agora.getHours() - 7) * 60 * R() : 8 * 60 + R() * 11 * 60)) });
       porOp[s.motorista] = (porOp[s.motorista] || 0) + q;
     }
     for (const [o, tot] of Object.entries(porOp)) PERFIL_H.forEach((p, i) => { const h = 6 + i; if (p && (!ehHoje || h <= agora.getHours())) hora.push({ d: data, h, o, q: Math.round(tot * p * (.85 + R() * .3)) }); });

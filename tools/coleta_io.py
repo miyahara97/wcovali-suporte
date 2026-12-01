@@ -40,12 +40,13 @@ def _cifra(raw, obj):
 
 
 def ler_mes(raw, arq):
-    """-> (linhas_dia, linhas_hora). dia: (dia, cliente, seller_id, seller_nome, operador, q) ; hora: (dia, hora, operador, q)"""
+    """-> (linhas_dia, linhas_hora). dia: (dia, cliente, seller_id, seller_nome, operador, q, ultimo_bip_min|None) ; hora: (dia, hora, operador, q)"""
     if not Path(arq).exists():
         return [], []
     m = _abre(raw, json.loads(Path(arq).read_text()))
     dic, d, h = m["dic"], m["dia"], m["hora"]
-    dia = [(d["d"][i], dic["c"][d["c"][i]], dic["s"][d["s"][i]][0], dic["s"][d["s"][i]][1], dic["o"][d["o"][i]], d["q"][i]) for i in range(len(d["d"]))]
+    u = d.get("u")
+    dia = [(d["d"][i], dic["c"][d["c"][i]], dic["s"][d["s"][i]][0], dic["s"][d["s"][i]][1], dic["o"][d["o"][i]], d["q"][i], u[i] if u else None) for i in range(len(d["d"]))]
     hora = [(h["d"][i], h["h"][i], dic["o"][h["o"][i]], h["q"][i]) for i in range(len(h["d"]))]
     return dia, hora
 
@@ -63,7 +64,7 @@ def gravar_mes(raw, arq, mes, dia, hora):
     obj = {
         "mes": mes, "atualizado": agora(),
         "dic": {"c": clientes, "s": [[s, nomes[s]] for s in ids], "o": ops},
-        "dia": {"d": [r[0] for r in dia], "c": [pc[r[1]] for r in dia], "s": [ps[r[2]] for r in dia], "o": [po[r[4]] for r in dia], "q": [r[5] for r in dia]},
+        "dia": {"d": [r[0] for r in dia], "c": [pc[r[1]] for r in dia], "s": [ps[r[2]] for r in dia], "o": [po[r[4]] for r in dia], "q": [r[5] for r in dia], "u": [r[6] for r in dia]},
         "hora": {"d": [r[0] for r in hora], "h": [r[1] for r in hora], "o": [po[r[2]] for r in hora], "q": [r[3] for r in hora]},
     }
     tmp = Path(str(arq) + ".tmp")
@@ -73,18 +74,19 @@ def gravar_mes(raw, arq, mes, dia, hora):
 
 def agregar(registros):
     """registros do iMile (tuplas na ordem waybill, scan time, cod cliente, cliente, seller id, seller, estacao, operador)
-    -> (linhas_dia sem a data, linhas_hora sem a data)"""
-    por_dia, por_hora = {}, {}
+    -> (linhas_dia sem a data, com o minuto do ultimo bip ; linhas_hora sem a data)"""
+    por_dia, por_hora, ultimo = {}, {}, {}
     for r in registros:
         k = (r[3], str(r[4]), r[5], r[7])
         por_dia[k] = por_dia.get(k, 0) + 1
         try:
             h = int(r[1][11:13])
+            ultimo[k] = max(ultimo.get(k, 0), h * 60 + int(r[1][14:16]))
         except ValueError:
             continue
         kh = (h, r[7])
         por_hora[kh] = por_hora.get(kh, 0) + 1
-    return [(c, s, n, o, q) for (c, s, n, o), q in por_dia.items()], [(h, o, q) for (h, o), q in por_hora.items()]
+    return [(c, s, n, o, q, ultimo.get((c, s, n, o))) for (c, s, n, o), q in por_dia.items()], [(h, o, q) for (h, o), q in por_hora.items()]
 
 
 def aplicar_dia(raw, pasta, data, registros):

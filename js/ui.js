@@ -32,6 +32,17 @@ export const chip = s => `<span class="chip ${CHIP[s] || ''}">${esc(s)}</span>`;
 export const prog = (v, cor) => `<span class="prog"><i style="width:${Math.min(100, v).toFixed(0)}%${cor ? `;background:${cor}` : ''}"></i></span>`;
 export const tabela = (cols, rows, id) => `<div class="tw"${id ? ` id="${id}"` : ''}><table><thead><tr>${cols.map(c => `<th class="${c[1] || ''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 
+/* ---- exportar tabela para Excel: botão no cabeçalho do cartão; a tela pode registrar os dados completos (ex.: base inteira) ---- */
+export const EXPORTA = new Map();
+export const botaoExcel = (id, nome = '') => `<button type="button" class="btn xl" data-xlsx="${id}" data-nome="${nome}" title="Baixar esta tabela em Excel">Exportar Excel</button>`;
+export async function exporta(id, nome) {
+  const { baixarXlsx, daTabela } = await import('./xlsx.js');
+  const reg = EXPORTA.get(id), tab = reg ? reg() : daTabela(document.getElementById(id).querySelector('table') || document.getElementById(id));
+  const d = new Date(), hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const arq = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tabela';   // nome de arquivo sem acento
+  baixarXlsx(`${arq}_${hoje}`, nome, tab.cab, tab.linhas);
+}
+
 /* ---- faixa de aviso quando os dados são de demonstração ---- */
 export const faixaDemo = ds => ds.demo ? '<div class="demo" role="note">Dados de demonstração. As coletas reais aparecem aqui assim que a primeira exportação for publicada.</div>' : '';
 export const cor = i => `hsl(${Math.round(i * 137.508) % 360} 62% 46%)`;

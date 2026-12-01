@@ -57,7 +57,7 @@ td.r,th.r{text-align:right}
 .ch-arc{transition:stroke-width .15s}.ch-arc.on{stroke-width:26}.ch-pt.on{opacity:1;r:8}
 svg{display:block;max-width:100%;overflow:visible}
 .ch-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px;font-size:.78rem;color:var(--mut)}.ch-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.hb{display:grid;gap:10px}.hb-r{display:grid;grid-template-columns:minmax(80px,150px) minmax(0,1fr) auto;align-items:center;gap:12px;font-size:.84rem}
+.hb{display:grid;gap:10px}.hb-r{display:grid;grid-template-columns:minmax(110px,200px) minmax(0,1fr) auto;align-items:center;gap:12px;font-size:.84rem}
 .hb-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}.hb-t{position:relative;height:10px;border-radius:99px;background:var(--line)}.hb-t i{display:block;height:100%;border-radius:99px}.hb-t u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--c4);border-radius:2px}
 .hb-v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:48px}
 .rosca{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.rosca svg{flex:none}.rl{list-style:none;margin:0;padding:0;display:grid;gap:8px;flex:1;min-width:150px;font-size:.84rem}
@@ -145,7 +145,7 @@ select.inp option{background:var(--card);color:var(--tx)}
 .lg-art p{margin-top:16px}
 @media (max-width:900px){.lg-art{padding:28px max(24px,calc((100% - 380px)/2))}.lg-form{padding:32px 24px}}
 /* Legenda da rosca: quebra em duas linhas em vez de cortar o rótulo */
-.rl span{white-space:normal;overflow-wrap:anywhere}
+.rl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ====== telas novas ====== */
 .g3{grid-column:span 3}
@@ -196,3 +196,16 @@ select.inp option{background:var(--card);color:var(--tx)}
 .ajf{display:grid;gap:8px;margin-bottom:12px}.ajf .inp{min-height:34px;padding:6px 10px}
 .aj{list-style:none;margin:0;padding:0;display:grid;gap:6px}.aj li{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rs);background:var(--card2);font-size:.8rem}.aj .btn{padding:3px 8px;font-size:.72rem}
 @media (max-width:900px){#rt-map{height:340px}.kpis.k3 .card{padding:12px}}
+
+/* tabelas expandidas (sem rolagem), exportação e legendas sem quebra de texto */
+.tw-x{overflow:visible;max-height:none}.tw-x th{position:static}.tw-x table{table-layout:auto}
+@media (max-width:900px){.tw-x{overflow-x:auto}}
+.barra{width:170px}.barra .prog{width:100%}
+.btn.xl{padding:5px 10px;font-size:.76rem;white-space:nowrap}
+.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1100px){.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rosca{gap:12px 20px}.rl{min-width:200px}.hb-l{min-width:0}
+.card>header .btn.xl{flex:none}
+
+/* tabela compacta (cartão estreito): sem rolagem lateral, rolagem só na vertical */
+.tw-c{max-height:430px;overflow-x:hidden;overflow-y:auto}.tw-c table{font-size:.78rem}.tw-c th,.tw-c td{padding:7px 6px}.tw-c th{white-space:normal;line-height:1.2}

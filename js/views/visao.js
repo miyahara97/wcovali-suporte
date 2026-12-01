@@ -1,50 +1,43 @@
+/* Visão geral: só o dia de hoje. Coletado x previsto, receita do dia, visitas e a situação de cada motorista. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, addDias, horario, soma, hoje } from '../coleta.js';
-import { calcula } from '../modelo.js';
-import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { carregaPeriodo, addDias, hoje } from '../coleta.js';
+import { calcula, hhmm } from '../modelo.js';
 import { TARIFA, META } from '../config.js';
-import { card, grid, faixaDemo, prog } from '../ui.js';
+import { esc, card, grid, faixaDemo, prog, chip, botaoExcel } from '../ui.js';
 
-const H = Array.from({ length: 16 }, (_, i) => i + 6);
-const vazios = () => ({ motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() });
+const H = Array.from({ length: 16 }, (_, i) => i + 6), TODOS = () => ({ motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() });
 const pct = v => v == null ? '—' : f.n1(v) + '%';
-const hhmm = h => { if (h == null) return '—'; const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-
-let solta = () => {};
-export const sai = () => solta();
+const kpi = (l, v, s, extra) => `<div class="card kpi"><small>${l}</small><b>${v}</b>${extra || ''}<div class="row"><span class="sub">${s || ''}</span></div></div>`;
+const status = m => m.sellersPrev === 0 ? '<span class="mut">—</span>' : m.pendentes === 0 ? chip('Concluída') : m.sellersCol === 0 ? chip('Sem coleta') : chip('Em andamento');
 
 export default ({ S, C, depois, atualizado }) => {
-  depois(() => { solta = ligaFiltros(document.getElementById('vz'), ['periodo'], pinta); pinta(); });
-
-  async function pinta() {
-    const el = document.getElementById('res'); if (!el) return;
-    const mesIni = F.fim.slice(0, 8) + '01', ds = await carregaPeriodo(S, F.ini < mesIni ? F.ini : mesIni, F.fim);
-    if (!document.getElementById('res')) return;
+  depois(async () => {
+    const el = document.getElementById('res'), h = hoje(), ds = await carregaPeriodo(S, h, h); if (!document.getElementById('res')) return;
     atualizado(ds);
-    const m = calcula(S, ds, { ini: F.ini, fim: F.fim, ...vazios() }), t = m.tot;
-    const pacMes = soma(ds.dia.filter(r => r.d >= mesIni && r.d <= F.fim), r => r.q), pacPeriodo = t.pacCol;
-    const horas = ds.hora.filter(r => r.d >= F.ini && r.d <= F.fim), hm = horario(horas);
-    const meta = META, corTaxa = v => v == null ? C.c4 : v >= meta ? C.c3 : C.c4;
-    const progresso = t.pacPrev > 0 ? Math.min(100, pacPeriodo / t.pacPrev * 100) : 0;
-    el.innerHTML = faixaDemo(ds) + `<div class="kpis k3">
-<div class="card kpi"><small>Pacotes coletados</small><b>${f.n(pacPeriodo)}<em> de ${t.pacPrev ? f.n(Math.round(t.pacPrev)) : '—'} previstos</em></b>${prog(progresso, progresso >= meta ? C.c3 : '')}<div class="row"><span class="delta ${progresso >= meta ? 'up' : 'flat'}">${t.pacPrev ? f.n1(pacPeriodo / t.pacPrev * 100) + '% do previsto' : 'sem histórico para prever'}</span><span class="sub">${f.n(t.sellersCol)} de ${f.n(t.sellersPrev)} sellers</span></div></div>
-<div class="card kpi"><small>Horário médio da coleta</small><b>${hhmm(hm)}</b><div class="row"><span class="sub">média ponderada pelos pacotes do período</span></div></div>
-<div class="card kpi"><small>Receita do mês</small><b>${f.brl2(pacMes * TARIFA)}</b><div class="row"><span class="sub">${f.n(pacMes)} pacotes × ${f.brl2(TARIFA)} · até ${f.dataBR(F.fim).slice(0, 5)}</span></div></div></div>`
+    const M = calcula(S, ds, { ini: h, fim: h, ...TODOS() }), t = M.tot, horas = ds.hora.filter(r => r.d === h);
+    const prog_ = t.pacPrev > 0 ? t.pacCol / t.pacPrev * 100 : 0, corTaxa = v => v == null ? C.c4 : v >= META ? C.c3 : C.c4;
+    const mots = M.motoristas.filter(m => m.nome !== '(sem rota)' && m.sellersPrev > 0), pend = mots.filter(m => m.pendentes > 0).length;
+    const lista = [...mots].sort((a, b) => b.pendentes - a.pendentes || a.nome.localeCompare(b.nome, 'pt-BR'));
+    const linhas = lista.map(m => `<tr><td><b>${esc(m.nome)}</b></td><td>${status(m)}</td><td class="num r">${m.sellersPrev}</td><td class="num r">${m.sellersCol}</td><td class="num r">${m.pendentes ? `<b class="ruim">${m.pendentes}</b>` : '0'}</td><td class="num r">${f.n(m.pacCol)}</td><td class="num r">${pct(m.visit)}</td><td class="num r">${pct(m.collect)}</td><td class="num r">${hhmm(m.ult)}</td></tr>`).join('');
+    el.innerHTML = faixaDemo(ds) + `<div class="kpis k4">
+${kpi('Pacotes coletados', `${f.n(t.pacCol)}<em> de ${t.pacPrev ? f.n(Math.round(t.pacPrev)) : '—'} previstos</em>`, t.pacPrev ? f.n1(prog_) + '% do previsto' : 'sem histórico para prever', prog(Math.min(100, prog_), prog_ >= META ? C.c3 : ''))}
+${kpi('Receita do dia', f.brl2(t.pacCol * TARIFA), t.pacPrev ? 'prevista ' + f.brl2(t.pacPrev * TARIFA) : f.n(t.pacCol) + ' × ' + f.brl2(TARIFA))}
+${kpi('Sellers visitados', `${f.n(t.sellersCol)}<em> de ${f.n(t.sellersPrev)}</em>`, `${f.n(t.pendentes)} ainda pendentes`)}
+${kpi('Motoristas pendentes', `${pend}<em> de ${mots.length}</em>`, `${mots.length - pend} já concluíram a rota`)}</div>`
     + grid(
-      card('Coletas por hora', F.ini === F.fim ? 'Pacotes por hora, comparado à média do mesmo dia da semana' : 'Pacotes por hora no período', '<div id="c-h"></div>', 'g8'),
-      card('Taxas de coleta', `Meta ${meta}%`, `<div class="duo"><div><div id="c-v"></div><small>Visit rate</small></div><div><div id="c-c"></div><small>Collect rate</small></div></div><p class="note">Visit rate: sellers coletados ÷ previstos. Collect rate: pacotes coletados ÷ previstos.${F.fim === hoje() ? ' Com o dia em andamento, o previsto é o dia completo.' : ''}</p>`, 'g4'));
+      card('Coletas por hora', 'Hoje, comparado à média do mesmo dia da semana', '<div id="c-h"></div>', 'g8'),
+      card('Taxas do dia', `Meta ${META}%`, `<div class="duo"><div><div id="c-v"></div><small>Visit rate</small></div><div><div id="c-c"></div><small>Collect rate</small></div></div><p class="note">Visit: sellers visitados ÷ previstos. Collect: pacotes ÷ previstos (dia completo).</p>`, 'g4'),
+      card('Performance por motorista', `${pend} de ${mots.length} com sellers pendentes · mais pendentes primeiro`, `<div class="tw tw-x" id="t-perf"><table><thead><tr><th>Motorista</th><th>Situação</th><th class="r">Previstos</th><th class="r">Visitados</th><th class="r">Pendentes</th><th class="r">Pacotes</th><th class="r">Visit</th><th class="r">Collect</th><th class="r">Último bip</th></tr></thead><tbody>${linhas || '<tr><td colspan="9" class="vazio">Sem rotas previstas para hoje.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-perf', 'Performance por motorista')));
     Ch.limpa();
     const por = new Map(); for (const r of horas) por.set(r.h, (por.get(r.h) || 0) + r.q);
-    const agora = new Date().getHours(), corte = F.fim === hoje() ? H.filter(h => h <= agora).length : H.length;   // não desenha queda falsa nas horas que ainda não passaram
-    const series = [{ name: 'Coletado', color: C.c1, data: H.slice(0, corte).map(h => por.get(h) || 0), area: true }];
-    if (F.ini === F.fim) {
-      const ref = [1, 2, 3, 4].map(k => addDias(F.ini, -7 * k)).filter(d => ds.hora.some(r => r.d === d)), mm = new Map();
-      for (const r of ds.hora) if (ref.includes(r.d)) mm.set(r.h, (mm.get(r.h) || 0) + r.q);
-      if (ref.length) series.push({ name: 'Média dos últimos ' + ref.length + ' mesmos dias', color: C.c4, data: H.map(h => Math.round((mm.get(h) || 0) / ref.length)), dash: true });
-    }
-    Ch.linha(document.getElementById('c-h'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series, fmt: f.n, minX: 30, h: 210, aria: 'Pacotes coletados por hora' });
-    for (const [id, v] of [['c-v', t.visit], ['c-c', t.collect]]) Ch.anel(document.getElementById(id), { size: 132, value: Math.min(v || 0, 100), max: 100, texto: pct(v), label: 'meta ' + meta + '%', color: corTaxa(v), aria: id === 'c-v' ? 'Visit rate' : 'Collect rate' });
-  }
-  return `<div id="vz">${barraFiltros(['periodo'], {})}<div id="res"><p class="vazio">Carregando…</p></div></div>`;
+    const agora = new Date().getHours(), corte = H.filter(x => x <= agora).length;       // sem queda falsa nas horas que ainda não passaram
+    const series = [{ name: 'Coletado hoje', color: C.c1, data: H.slice(0, corte).map(x => por.get(x) || 0), area: true }];
+    const ref = [1, 2, 3, 4].map(k => addDias(h, -7 * k)).filter(d => ds.hora.some(r => r.d === d)), mm = new Map();
+    for (const r of ds.hora) if (ref.includes(r.d)) mm.set(r.h, (mm.get(r.h) || 0) + r.q);
+    if (ref.length) series.push({ name: 'Média dos últimos ' + ref.length + ' mesmos dias', color: C.c4, data: H.map(x => Math.round((mm.get(x) || 0) / ref.length)), dash: true });
+    Ch.linha(document.getElementById('c-h'), { labels: H.map(x => String(x).padStart(2, '0') + 'h'), series, fmt: f.n, minX: 30, h: 220, aria: 'Pacotes coletados por hora' });
+    for (const [id, v] of [['c-v', t.visit], ['c-c', t.collect]]) Ch.anel(document.getElementById(id), { size: 132, value: Math.min(v || 0, 100), max: 100, texto: pct(v), label: 'meta ' + META + '%', color: corTaxa(v), aria: id === 'c-v' ? 'Visit rate' : 'Collect rate' });
+  });
+  return '<div id="res"><p class="vazio">Carregando…</p></div>';
 };

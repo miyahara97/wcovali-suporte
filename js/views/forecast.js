@@ -5,7 +5,7 @@ import { carregaPeriodo, previsaoDia, faixaDia, addDias, hoje, soma } from '../c
 import { baseRotas, opcoes } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros } from '../filtros.js';
 import { TARIFA } from '../config.js';
-import { card, grid, kpi, kpis, tabela, faixaDemo, esc } from '../ui.js';
+import { card, grid, kpi, kpis, tabela, faixaDemo, esc, botaoExcel } from '../ui.js';
 
 const CAMPOS = ['motoristas', 'cidades', 'bairros'], DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], br = s => s.slice(8) + '/' + s.slice(5, 7);
 const dow = s => DOW[new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8), 12).getDay()];
@@ -30,7 +30,7 @@ export default ({ S, C, depois, atualizado }) => {
     const R = real.map(d => ({ d, prev: soma([...filtra(previsaoDia(ds, d)).values()], x => x), real: soma([...filtra(ds.porDia.get(d)).values()], x => x) })).filter(x => x.prev > 0);
     const acc = R.length ? R.reduce((a, x) => a + Math.max(0, 1 - Math.abs(x.real - x.prev) / x.prev), 0) / R.length * 100 : null;
     const rows = p7.map(x => `<tr><td><b>${br(x.d)}</b> <span class="mut">${dow(x.d)}</span></td><td class="num r">${f.n(Math.round(x.tot))}</td><td class="num r">${f.brl2(x.tot * TARIFA)}</td><td class="num r">${x.max ? f.n(x.min) + ' – ' + f.n(x.max) : '—'}</td><td class="num r">${f.n(x.n)}</td></tr>`);
-    el.innerHTML = faixaDemo(ds) + kpis(
+    el.innerHTML = faixaDemo(ds) + '<div class="demo" role="note"><b>Em desenvolvimento.</b> Esta previsão usa a média dos mesmos dias da semana e ainda será refinada.</div>' + kpis(
       kpi('Volume previsto (próx. 7 dias)', f.n(Math.round(soma(p7, x => x.tot))), '', 'pacotes'),
       kpi('Receita prevista (7 dias)', f.brl2(soma(p7, x => x.tot) * TARIFA), '', 'pacotes × ' + f.brl2(TARIFA)),
       kpi('Pico previsto', f.n(Math.round(pico.tot)), `<span class="delta dn">${br(pico.d)}</span>`, dow(pico.d)),
@@ -38,7 +38,7 @@ export default ({ S, C, depois, atualizado }) => {
       kpi('Acurácia recente', acc == null ? '—' : f.p(acc), '', 'previsto x realizado'))
     + grid(
       card('Volume previsto', 'Próximos dias de operação', '<div id="c-prev"></div>', 'g8'),
-      card('Próximos 7 dias', 'Faixa = menor e maior volume nos mesmos dias da semana', tabela([['Dia'], ['Previsto', 'r'], ['Receita', 'r'], ['Faixa', 'r'], ['Sellers', 'r']], rows), 'g4'),
+      card('Próximos 7 dias', 'Faixa = menor e maior volume nos mesmos dias da semana', tabela([['Dia'], ['Previsto', 'r'], ['Receita', 'r'], ['Faixa', 'r'], ['Sellers', 'r']], rows, 't-prox'), 'g4', botaoExcel('t-prox', 'Previsao proximos 7 dias')),
       card('Previsto x realizado', 'Últimos 15 dias', '<div id="c-real"></div>', 'g12'));
     Ch.limpa();
     Ch.barras(document.getElementById('c-prev'), { labels: P.map(x => br(x.d)), series: [{ name: 'Previsto', color: C.c1, data: P.map(x => Math.round(x.tot)) }], fmt: f.n, minX: 40, h: 200, legend: false, aria: 'Volume previsto por dia' });
