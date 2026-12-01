@@ -45,6 +45,12 @@ export async function exporta(id, nome) {
 
 /* ---- faixa de aviso quando os dados são de demonstração ---- */
 export const faixaDemo = ds => ds.demo ? '<div class="demo" role="note">Dados de demonstração. As coletas reais aparecem aqui assim que a primeira exportação for publicada.</div>' : '';
+/* faixa no topo das telas: demonstração, ou dias em que a exportação falhou (vem do índice publicado pelo robô) */
+export const faixaDados = ds => {
+  if (ds.demo) return faixaDemo(ds);
+  const f = ds.indice && ds.indice.falhas || [];
+  return f.length ? `<div class="aviso" role="alert"><b>Dias sem dados:</b> ${f.map(d => d.slice(8) + '/' + d.slice(5, 7)).join(', ')}</div>` : '';
+};
 export const cor = i => `hsl(${Math.round(i * 137.508) % 360} 62% 46%)`;
 
 /* ---- paleta do tema atual (lida uma vez por desenho de tela) ---- */

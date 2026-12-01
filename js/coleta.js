@@ -46,7 +46,7 @@ function decodifica(m) {
 /* Linhas de [ini - histórico, fim]. `S` é a sessão (a base de sellers deixa a demonstração coerente). */
 export async function carregaPeriodo(S, ini, fim) {
   const ix = indice || await indiceDados(), de = addDias(ini, -HIST_DIAS);
-  const ds = { dia: [], hora: [], demo: ix.demo, atualizado: ix.atualizado, ini, fim };
+  const ds = { dia: [], hora: [], demo: ix.demo, atualizado: ix.atualizado, indice: ix, ini, fim };
   if (ix.demo) {
     const g = gerarDemo(S, de, fim); ds.dia = g.dia; ds.hora = g.hora; ds.atualizado = new Date().toISOString();
   } else {

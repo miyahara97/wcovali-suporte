@@ -4,7 +4,7 @@ import * as Ch from '../charts.js';
 import { carregaPeriodo, addDias, hoje } from '../coleta.js';
 import { calcula, hhmm } from '../modelo.js';
 import { TARIFA, META } from '../config.js';
-import { esc, card, grid, faixaDemo, prog, chip, botaoExcel } from '../ui.js';
+import { esc, card, grid, faixaDados, prog, chip, botaoExcel } from '../ui.js';
 
 const H = Array.from({ length: 16 }, (_, i) => i + 6), TODOS = () => ({ motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() });
 const pct = v => v == null ? '—' : f.n1(v) + '%';
@@ -20,7 +20,7 @@ export default ({ S, C, depois, atualizado }) => {
     const mots = M.motoristas.filter(m => m.nome !== '(sem rota)' && m.sellersPrev > 0), pend = mots.filter(m => m.pendentes > 0).length;
     const lista = [...mots].sort((a, b) => b.pendentes - a.pendentes || a.nome.localeCompare(b.nome, 'pt-BR'));
     const linhas = lista.map(m => `<tr><td><b>${esc(m.nome)}</b></td><td>${status(m)}</td><td class="num r">${m.sellersPrev}</td><td class="num r">${m.sellersCol}</td><td class="num r">${m.pendentes ? `<b class="ruim">${m.pendentes}</b>` : '0'}</td><td class="num r">${f.n(m.pacCol)}</td><td class="num r">${pct(m.visit)}</td><td class="num r">${pct(m.collect)}</td><td class="num r">${hhmm(m.ult)}</td></tr>`).join('');
-    el.innerHTML = faixaDemo(ds) + `<div class="kpis k4">
+    el.innerHTML = faixaDados(ds) + `<div class="kpis k4">
 ${kpi('Pacotes coletados', `${f.n(t.pacCol)}<em> de ${t.pacPrev ? f.n(Math.round(t.pacPrev)) : '—'} previstos</em>`, t.pacPrev ? f.n1(prog_) + '% do previsto' : 'sem histórico para prever', prog(Math.min(100, prog_), prog_ >= META ? C.c3 : ''))}
 ${kpi('Receita do dia', f.brl2(t.pacCol * TARIFA), t.pacPrev ? 'prevista ' + f.brl2(t.pacPrev * TARIFA) : f.n(t.pacCol) + ' × ' + f.brl2(TARIFA))}
 ${kpi('Sellers visitados', `${f.n(t.sellersCol)}<em> de ${f.n(t.sellersPrev)}</em>`, `${f.n(t.pendentes)} ainda pendentes`)}

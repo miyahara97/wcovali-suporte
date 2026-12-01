@@ -12,6 +12,9 @@ on:
       inicio:
         description: "Reconstruir coletas desde (dd/mm/aaaa). Vazio = ontem e hoje."
         required: false
+      fim:
+        description: "Reconstruir coletas ate (dd/mm/aaaa). Vazio = hoje."
+        required: false
 
 permissions:
   contents: write
@@ -30,7 +33,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Baixar coletas ja publicadas (branch dados)
         run: |
@@ -41,7 +44,7 @@ jobs:
           fi
           ls dados | head -20
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: github.event_name != 'push'
         with:
           python-version: "3.12"
@@ -58,9 +61,11 @@ jobs:
           WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}
           WC_SAIDA: dados
           INICIO: ${{ github.event.inputs.inicio }}
+          FIM: ${{ github.event.inputs.fim }}
+          TZ: America/Sao_Paulo
         run: |
           pip install -r tools/requisitos-nuvem.txt
-          python tools/exportar_coleta_nuvem.py ${INICIO:+--inicio "$INICIO"}
+          python tools/exportar_coleta_nuvem.py ${INICIO:+--inicio "$INICIO"} ${FIM:+--fim "$FIM"}
 
       - name: Guardar coletas na branch dados
         if: github.event_name != 'push' && steps.exportar.outcome != 'skipped' && hashFiles('dados/coleta-index.json') != ''
@@ -81,10 +86,19 @@ jobs:
           if ls dados/coleta-*.json >/dev/null 2>&1; then cp dados/coleta-*.json _site/data/; fi
           ls _site _site/data
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - name: Publicar
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+
+      - name: Sinalizar falha na exportacao
+        if: steps.exportar.outcome == 'failure'
+        env:
+          FALHAS: ${{ steps.exportar.outputs.falhas }}
+        run: |
+          echo "### Exportacao com falha" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dias sem dados: ${FALHAS:-nao identificados (ver o log do passo de exportacao)}" >> "$GITHUB_STEP_SUMMARY"
+          exit 1

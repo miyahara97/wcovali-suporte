@@ -89,6 +89,10 @@ ESPERA_HEADERS_SEG = 15
 ESPERA_LOGIN_SEG = 20
 ESPERA_ELEMENTO_SEG = 15
 MAX_TENTATIVAS_CAPTURA = 8
+MAX_CLIQUES_QUERY = 3
+REINTENTO_CLIQUE_SEG = 4
+ESPERA_EXTRA_SEG = 2
+HEADERS_IGNORADOS = {"content-length", "host", "cookie", "origin", "referer", "accept-encoding", "connection", "content-type"}
 MAX_LINHAS_XLSX = 1048575
 
 COLUNAS = [
@@ -232,6 +236,8 @@ class CDP:
         self._url = url_ws
         self._ws = None
         self._id = 0
+        self.rede = {}
+        self.extras = {}
         self._conectar()
 
     def _conectar(self):
@@ -269,6 +275,7 @@ class CDP:
                 msg = json.loads(self._ws.recv())
                 if msg.get("id") == meu_id:
                     break
+                self._evento(msg)
         except (websocket.WebSocketTimeoutException, TimeoutError) as exc:
             self.reconectar()
             raise CDPTimeout(f"Chrome nao respondeu a {metodo} em {timeout:.0f}s.") from exc
@@ -281,6 +288,54 @@ class CDP:
         if msg.get("error"):
             raise CDPErro(f"{metodo}: {msg['error'].get('message', msg['error'])}")
         return msg.get("result") or {}
+
+    def _evento(self, msg):
+        metodo = msg.get("method")
+        if metodo == "Network.requestWillBeSent":
+            p = msg.get("params") or {}
+            req = p.get("request") or {}
+            if "receive/query" in (req.get("url") or "") and req.get("method") != "OPTIONS":
+                self.rede.setdefault(p.get("requestId"), {"em": time.monotonic()})["headers"] = dict(req.get("headers") or {})
+        elif metodo == "Network.requestWillBeSentExtraInfo":
+            p = msg.get("params") or {}
+            self.extras[p.get("requestId")] = dict(p.get("headers") or {})
+            if len(self.extras) > 300:
+                self.extras.pop(next(iter(self.extras)))
+
+    def escutar(self, tempo):
+        if self._ws is None:
+            self._conectar()
+        fim = time.monotonic() + tempo
+        try:
+            while True:
+                restante = fim - time.monotonic()
+                if restante <= 0:
+                    return
+                self._ws.settimeout(restante)
+                self._evento(json.loads(self._ws.recv()))
+        except (websocket.WebSocketTimeoutException, TimeoutError):
+            return
+        except (websocket.WebSocketException, OSError) as exc:
+            self.fechar()
+            raise Erro(f"Conexao com o Chrome perdida ao escutar eventos: {exc}") from exc
+        except ValueError as exc:
+            self.reconectar()
+            raise Erro(f"Mensagem invalida do Chrome ao escutar eventos: {exc}") from exc
+
+    def limpar_rede(self):
+        self.rede.clear()
+        self.extras.clear()
+
+    def cabecalhos_query(self):
+        """None: a tela ainda nao chamou a API. dict: headers da primeira chamada (pode vir vazio se so ha cookies)."""
+        for id_req, info in self.rede.items():
+            if "headers" not in info:
+                continue
+            bruto = {**self.extras.get(id_req, {}), **info["headers"]}
+            limpo = {k: v for k, v in bruto.items() if not k.startswith(":") and k.lower() not in HEADERS_IGNORADOS}
+            if limpo or time.monotonic() - info["em"] >= ESPERA_EXTRA_SEG:
+                return limpo
+        return None
 
     def avaliar(self, expressao, aguardar_promise=False, timeout=CDP_TIMEOUT_SEG):
         r = self.comando(
@@ -416,8 +471,8 @@ def js_clicar(xpath):
 JS_CLICAR_LOGIN = js_clicar(xpath_por_texto(TEXTOS_BOTAO_LOGIN))
 JS_CLICAR_QUERY = js_clicar(xpath_por_texto(TEXTOS_BOTAO_QUERY))
 
-JS_CAPTURA_HEADERS = """(() => {
-    window.__hdrMap = {};
+JS_PATCH_CAPTURA = """(() => {
+    window.__hdrMap = window.__hdrMap || {};
     if (!window.__patchedQueryCapture) {
         window.__patchedQueryCapture = true;
         const origOpen = XMLHttpRequest.prototype.open;
@@ -436,15 +491,36 @@ JS_CAPTURA_HEADERS = """(() => {
             if (this.__capture) { window.__hdrMap = this.__capture; }
             return origSend.apply(this, arguments);
         };
+        const origFetch = window.fetch;
+        window.fetch = function(input, init) {
+            try {
+                const url = typeof input === 'string' ? input : ((input && input.url) || '');
+                if (url.indexOf('receive/query') !== -1 && !window.__coletaPropria) {
+                    const h = {};
+                    const src = (init && init.headers) || (input && input.headers);
+                    if (src) {
+                        if (typeof src.forEach === 'function' && !Array.isArray(src)) { src.forEach((v, k) => { h[k] = v; }); }
+                        else if (Array.isArray(src)) { src.forEach(par => { h[par[0]] = par[1]; }); }
+                        else { Object.keys(src).forEach(k => { h[k] = src[k]; }); }
+                    }
+                    window.__hdrMap = h;
+                }
+            } catch (e) {}
+            return origFetch.apply(this, arguments);
+        };
     }
     return true;
 })()"""
+
+JS_CAPTURA_HEADERS = JS_PATCH_CAPTURA + "; window.__hdrMap = {}; true"
+JS_PRONTO = "document.readyState === 'complete'"
 
 JS_TEM_HEADERS = "Object.keys(window.__hdrMap || {}).length > 0"
 
 JS_FETCH = """(async () => {
     const controle = new AbortController();
     const relogio = setTimeout(() => controle.abort(), %(TIMEOUT)d);
+    window.__coletaPropria = true;
     try {
         const r = await fetch(%(URL)s, {
             method: 'POST',
@@ -466,6 +542,7 @@ JS_FETCH = """(async () => {
     } catch (e) {
         return {erro: (e && e.name === 'AbortError') ? 'sem resposta em ' + (%(TIMEOUT)d / 1000) + 's' : String((e && e.message) || e)};
     } finally {
+        window.__coletaPropria = false;
         clearTimeout(relogio);
     }
 })()"""
@@ -531,12 +608,40 @@ class Sessao:
             self.navegar(SCAN_QUERY_URL)
         return esperar(self.cdp, JS_REGIAO, ESPERA_REGIAO_SEG)
 
+    def _instalar_patch(self):
+        self.cdp.comando("Page.addScriptToEvaluateOnNewDocument", {"source": JS_PATCH_CAPTURA})
+
+    def _capturar(self):
+        cdp = self.cdp
+        cdp.limpar_rede()
+        cdp.avaliar(JS_CAPTURA_HEADERS)
+        cliques, clique_em = 0, None
+        prazo = time.monotonic() + ESPERA_ELEMENTO_SEG + ESPERA_HEADERS_SEG
+        while time.monotonic() < prazo:
+            agora = time.monotonic()
+            if cliques < MAX_CLIQUES_QUERY and (clique_em is None or agora - clique_em >= REINTENTO_CLIQUE_SEG):
+                if cdp.avaliar(JS_PRONTO) and cdp.avaliar(JS_CLICAR_QUERY):
+                    cliques += 1
+                    clique_em = time.monotonic()
+                    log(f"Consulta disparada na tela (clique {cliques}/{MAX_CLIQUES_QUERY}).")
+            cdp.escutar(POLL_SEG)
+            headers = cdp.cabecalhos_query()
+            if headers is not None:
+                cdp.avaliar("window.__hdrMap = " + json.dumps(headers))
+                log(f"Headers capturados via rede ({len(headers)}).")
+                return True
+            if cdp.avaliar(JS_TEM_HEADERS):
+                log("Headers capturados via patch da pagina.")
+                return True
+        return False
+
     def preparar(self):
         for tentativa in range(1, MAX_TENTATIVAS_CAPTURA + 1):
+            self.cdp.comando("Network.enable")
+            self._instalar_patch()
             verificar_regiao(self.abrir_tela())
-            self.cdp.avaliar(JS_CAPTURA_HEADERS)
-            log("Disparando consulta na tela para capturar headers...")
-            if esperar(self.cdp, JS_CLICAR_QUERY, ESPERA_ELEMENTO_SEG) and esperar(self.cdp, JS_TEM_HEADERS, ESPERA_HEADERS_SEG):
+            log("Capturando headers da consulta da tela...")
+            if self._capturar():
                 return
             log(f"AVISO: headers nao capturados. Tentativa {tentativa}/{MAX_TENTATIVAS_CAPTURA}; recarregando a tela...")
         raise Erro("Nao consegui capturar os headers de autenticacao (a consulta da tela nao chamou a API).")
@@ -742,6 +847,17 @@ def _data(texto):
     return datetime.strptime(texto, "%d/%m/%Y").date()
 
 
+def _buscar_dia_com_retentativa(sessao, dia):
+    try:
+        return buscar_dia(sessao, dia)
+    except Erro as exc:
+        if "headers" not in str(exc) and "autenticacao" not in str(exc):
+            raise
+        log(f"AVISO: {exc} Renovando a sessao e repetindo o dia {dia:%d/%m/%Y}...")
+    sessao.preparar()
+    return buscar_dia(sessao, dia)
+
+
 def executar(inicio, fim):
     if not IMILE_LOGIN or not IMILE_SENHA:
         raise Erro("Defina os segredos IMILE_LOGIN e IMILE_SENHA.")
@@ -752,31 +868,38 @@ def executar(inicio, fim):
     sessao = Sessao(conectar_aba())
     sessao.preparar()
 
-    resumo, falhas = [], []
+    resumo, falhas, falhas_iso, resolvidos = [], [], [], []
     for dia in dias:
         rotulo = dia.strftime("%d/%m/%Y")
         try:
             t0 = time.perf_counter()
             log(f"=== {rotulo} ===")
-            registros = buscar_dia(sessao, dia)
+            registros = _buscar_dia_com_retentativa(sessao, dia)
             distintos, sem_wb, fora = validar(registros)
             if not registros and dia < date.today() and coleta_io.dia_tem_dados(raw, PASTA_SAIDA, dia):
                 # um 0 num dia que ja tinha dados e quase sempre falha da API: nao apaga o que existe
                 log(f"AVISO {rotulo}: a API devolveu 0 registros, mas o dia ja tinha dados. Mantido.")
+                resolvidos.append(dia.isoformat())
                 continue
             linhas = coleta_io.aplicar_dia(raw, PASTA_SAIDA, dia, registros)
             log(f"{rotulo}: {len(registros)} registros ({linhas} linhas agregadas) em {time.perf_counter() - t0:.1f}s")
             resumo.append((rotulo, len(registros), distintos, sem_wb, fora))
+            resolvidos.append(dia.isoformat())
         except Erro as exc:
             log(f"ERRO em {rotulo}: {exc}")
             falhas.append(rotulo)
+            falhas_iso.append(dia.isoformat())
 
     sessao.cdp.fechar()
-    meses = coleta_io.atualizar_indice(PASTA_SAIDA)
+    meses = coleta_io.atualizar_indice(PASTA_SAIDA, raw, falhas_iso, resolvidos)
     log("---------------- RESUMO ----------------")
     for rotulo, n, distintos, sem_wb, fora in resumo:
         log(f"{rotulo}: {n} registros | {distintos} waybills | {sem_wb} sem waybill | {fora} fora da estacao")
     log(f"Meses publicados: {', '.join(meses)}")
+    saida = os.environ.get("GITHUB_OUTPUT")
+    if saida:
+        with open(saida, "a", encoding="utf-8") as fh:
+            fh.write(f"falhas={', '.join(falhas)}\n")
     if falhas:
         log(f"FALHARAM {len(falhas)} dia(s): {', '.join(falhas)}.")
         return 1

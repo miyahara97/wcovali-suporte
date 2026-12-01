@@ -109,7 +109,21 @@ def dia_tem_dados(raw, pasta, data):
     return any(r[0] == data.day for r in dia)
 
 
-def atualizar_indice(pasta):
-    meses = sorted(p.stem[7:] for p in Path(pasta).glob("coleta-????-??.json"))
-    (Path(pasta) / "coleta-index.json").write_text(json.dumps({"meses": meses, "atualizado": agora()}))
+def atualizar_indice(pasta, raw=None, falhas=None, resolvidos=None):
+    pasta = Path(pasta)
+    meses = sorted(p.stem[7:] for p in pasta.glob("coleta-????-??.json"))
+    dias = []
+    if raw is not None:
+        for m in meses:
+            linhas, _ = ler_mes(raw, pasta / f"coleta-{m}.json")
+            dias += [f"{m}-{d:02d}" for d in sorted({r[0] for r in linhas})]
+    anteriores = []
+    arq = pasta / "coleta-index.json"
+    if arq.exists():
+        try:
+            anteriores = json.loads(arq.read_text()).get("falhas", [])
+        except ValueError:
+            anteriores = []
+    pendentes = sorted((set(falhas or []) | set(anteriores)) - set(dias) - set(resolvidos or []))
+    arq.write_text(json.dumps({"meses": meses, "atualizado": agora(), "primeiro_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "falhas": pendentes}))
     return meses

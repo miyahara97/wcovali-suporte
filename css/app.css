@@ -209,3 +209,9 @@ select.inp option{background:var(--card);color:var(--tx)}
 
 /* tabela compacta (cartão estreito): sem rolagem lateral, rolagem só na vertical */
 .tw-c{max-height:430px;overflow-x:hidden;overflow-y:auto}.tw-c table{font-size:.78rem}.tw-c th,.tw-c td{padding:7px 6px}.tw-c th{white-space:normal;line-height:1.2}
+
+/* status dos dados: verde até 45 min, amarelo até 2 h, vermelho acima disso */
+.upd{white-space:nowrap}
+.upd i{background:var(--ok)}
+.upd[data-s=warn] i{background:var(--warn);animation:none}.upd[data-s=bad] i{background:var(--bad);animation:none}.upd[data-s=demo] i{background:var(--mut);animation:none}
+.aviso{margin-bottom:12px;padding:8px 12px;border:1px solid var(--warn);border-radius:var(--rs);background:color-mix(in srgb,var(--warn) 16%,var(--card));color:var(--tx);font-size:.8rem}

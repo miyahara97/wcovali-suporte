@@ -9,10 +9,19 @@ import * as auth from './auth.js';
 let S, view, anterior = null, seq = 0, post = [], versaoDados = null;
 const permitidas = () => ACC[S.role] || ['avisos'];
 const titulo = k => NAV.find(n => n[0] === k)[1];
-const quando = iso => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const br = d => d.slice(8) + '/' + d.slice(5, 7);
+const quando = iso => { const d = new Date(iso); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+let ultimoDs = null;
 
 /* as telas avisam quando os dados foram atualizados pela última vez */
-const atualizado = ds => { const e = $('#upd'); if (e) e.textContent = ds.demo ? 'Dados de demonstração' : 'Dados de ' + quando(ds.atualizado); };
+const atualizado = ds => {
+  ultimoDs = ds;
+  const e = $('#upd'); if (!e) return;
+  if (ds.demo) { e.textContent = 'Dados de demonstração'; e.parentElement.dataset.s = 'demo'; return; }
+  const ix = ds.indice || {}, idade = (Date.now() - new Date(ds.atualizado)) / 60000;
+  e.textContent = (ix.primeiro_dia && ix.ultimo_dia ? `Coletas de ${br(ix.primeiro_dia)} a ${br(ix.ultimo_dia)} · ` : '') + 'atualizado ' + quando(ds.atualizado);
+  e.parentElement.dataset.s = idade <= 45 ? 'ok' : idade <= 120 ? 'warn' : 'bad';
+};
 
 export function inicia(sessao) {
   S = sessao;
@@ -35,6 +44,7 @@ export function inicia(sessao) {
   /* confere se o robô publicou dados novos; se sim, a tela se refaz sozinha */
   setInterval(async () => { if (document.hidden) return; const ix = await indiceDados(); if (versaoDados !== null && ix.atualizado !== versaoDados) desenha(); versaoDados = ix.atualizado; }, ATUALIZA_MIN * 60000);
   indiceDados().then(ix => { versaoDados = ix.atualizado; });
+  setInterval(() => { if (ultimoDs) atualizado(ultimoDs); }, 60000);
   vai();
 }
 
