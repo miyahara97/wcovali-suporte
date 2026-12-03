@@ -15,7 +15,8 @@ def totais(linhas_por_mes, hoje):
             d = f"{mes}-{r[0]:02d}"
             if INICIO.isoformat() <= d <= hoje.isoformat():
                 por_dia[d] = por_dia.get(d, 0) + r[5]
-                m = mot.setdefault(r[4], {})
+                nome = 'WCL' + r[4][3:] if r[4].startswith('CWL') else r[4]   # CWL e WCL sao o mesmo motorista
+                m = mot.setdefault(nome, {})
                 m[d] = m.get(d, 0) + r[5]
     pac = sum(por_dia.values())
     return {"de": INICIO.isoformat(), "ate": hoje.isoformat(), "atualizado": agora(), "pacotes": pac,
