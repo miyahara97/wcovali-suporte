@@ -11,6 +11,7 @@ import { hhmm } from '../modelo.js';
 
 const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros'];
 const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile';   // motorista = quem bipou; CWL e WCL são o mesmo
 const br = s => s.slice(8) + '/' + s.slice(5, 7), vazio = s => s.size === 0, brl = f.brl2;
 const kpi = (l, v, s, d) => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row">${d || ''}<span class="sub">${s || ''}</span></div></div>`;
 let solta = () => {};
@@ -18,7 +19,7 @@ export const sai = () => solta();
 
 export default ({ S, C, depois, atualizado }) => {
   const opc = opcoes(S), base = baseRotas(S);
-  const info = id => base.get(id) || { id, nome: 'Seller ' + id, motorista: '(sem rota)', cidade: '', bairro: '' };
+  const info = id => base.get(id) || { id, nome: 'Seller ' + id, motorista: '', cidade: '', bairro: '' };
   depois(() => monta());
 
   async function carga() {
@@ -36,13 +37,13 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const ds = await carga(); if (!document.getElementById('res')) return; atualizado(ds);
-    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(i.motorista)) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)); };
+    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)); };
     const todas = ds.dia.filter(passa), rows = todas.filter(r => r.d >= F.ini && r.d <= F.fim), dias = diasEntre(F.ini, F.fim);
     const total = soma(rows, r => r.q), porDia = new Map(), porSel = new Map(), sellersDia = new Map(), mot = new Map();
     for (const r of rows) {
       porDia.set(r.d, (porDia.get(r.d) || 0) + r.q); porSel.set(r.s, (porSel.get(r.s) || 0) + r.q);
       (sellersDia.get(r.d) || sellersDia.set(r.d, new Set()).get(r.d)).add(r.s);
-      const m = info(r.s).motorista; let x = mot.get(m); if (!x) mot.set(m, x = { nome: m, dias: new Set(), pac: 0, sellers: new Set(), ult: null });
+      const m = nomeOp(r.o); let x = mot.get(m); if (!x) mot.set(m, x = { nome: m, dias: new Set(), pac: 0, sellers: new Set(), ult: null });
       x.dias.add(r.d); x.pac += r.q; x.sellers.add(r.s); if (r.u != null && (x.ult == null || r.u > x.ult)) x.ult = r.u;
     }
     const ativos = porDia.size, melhor = [...porDia].sort((a, b) => b[1] - a[1])[0];
@@ -74,13 +75,13 @@ export default ({ S, C, depois, atualizado }) => {
     const linhasMot = motoristas.map(m => `<tr class="mot ${F.motoristas.has(m.nome) ? 'sel' : ''}" data-m="${esc(m.nome)}" tabindex="0"><td><i class="dot" style="background:${cores.get(m.nome)}"></i><b>${esc(m.nome)}</b></td><td class="num r">${m.dias.size}</td><td class="num r">${f.n(m.pac)}</td><td class="num r">${f.n(Math.round(m.pac / m.dias.size))}</td><td class="num r">${m.sellers.size}</td><td class="num r"><b>${brl(m.pac * TARIFA)}</b></td><td class="num r">${hhmm(m.ult)}</td><td class="barra">${prog(total ? m.pac / (motoristas[0].pac || 1) * 100 : 0, cores.get(m.nome))}</td></tr>`).join('');
     const linhasDia = dias.filter(d => porDia.has(d)).reverse().map(d => { const q = porDia.get(d); return `<tr><td><b>${br(d)}</b> <span class="mut">${DOW[paraData(d).getDay()]}</span></td><td class="num r">${f.n(q)}</td><td class="num r">${f.n(sellersDia.get(d).size)}</td><td class="num r">${brl(q * TARIFA)}</td></tr>`; }).join('');
     /* quem bipou (motorista real do iMile) x dia, com total; CWL e WCL são o mesmo motorista */
-    const nomeOp = o => String(o || '(sem nome)').replace(/^CWL/, 'WCL'), diasCol = dias.filter(d => porDia.has(d)), op = new Map();
+    const diasCol = dias.filter(d => porDia.has(d)), op = new Map();
     for (const r of rows) { const k = nomeOp(r.o); let x = op.get(k); if (!x) op.set(k, x = new Map()); x.set(r.d, (x.get(r.d) || 0) + r.q); }
     const ops = [...op].map(([nome, m]) => ({ nome, m, t: soma([...m.values()], v => v) })).sort((a, b) => b.t - a.t);
     const linhasOp = ops.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td class="num r"><b>${f.n(x.t)}</b></td>${diasCol.map(d => `<td class="num r">${x.m.get(d) ? f.n(x.m.get(d)) : '–'}</td>`).join('')}</tr>`).join('');
     const linhasQueda = queda.map(x => `<tr><td><b>${esc(info(x.id).nome)}</b><br><small class="mut">${esc(info(x.id).motorista)}</small></td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta dn">▼ ${f.n1(Math.abs(x.v))}%</span></td></tr>`).join('');
 
-    el.innerHTML = faixaDemo(ds) + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== '(sem rota)').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
+    el.innerHTML = faixaDemo(ds) + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
       + grid(
         card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6'),
         card('Ritmo do mês', 'Acumulado dia a dia, este mês x mês anterior', '<div id="c-a"></div>', 'g6'),
