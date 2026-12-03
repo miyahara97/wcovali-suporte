@@ -1076,10 +1076,21 @@ def executar(inicio, fim):
     return 0
 
 
+def _inicio_padrao(hoje):
+    """Ontem, ou antes se o indice publicado tiver dias que falharam ou faltaram: assim nenhum dia fica para tras."""
+    ini = hoje - timedelta(days=1)
+    try:
+        ix = json.loads((PASTA_SAIDA / "coleta-index.json").read_text())
+        pend = [date.fromisoformat(d) for d in ix.get("falhas", []) + ix.get("faltando", [])]
+        return min([ini] + pend)
+    except Exception:
+        return ini
+
+
 def main():
     hoje = date.today()
     p = argparse.ArgumentParser(description="Exporta coletas do iMile (DS FM WCL) para JSON cifrado.")
-    p.add_argument("--inicio", type=_data, default=hoje - timedelta(days=1), help="dd/mm/aaaa (padrao: ontem)")
+    p.add_argument("--inicio", type=_data, default=_inicio_padrao(hoje), help="dd/mm/aaaa (padrao: ontem, ou o dia mais antigo que falhou/faltou)")
     p.add_argument("--fim", type=_data, default=hoje, help="dd/mm/aaaa (padrao: hoje)")
     args = p.parse_args()
     if args.inicio > args.fim:
