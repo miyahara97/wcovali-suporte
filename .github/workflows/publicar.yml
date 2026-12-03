@@ -80,10 +80,14 @@ jobs:
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:dados
 
       - name: Montar o site
+        env:
+          WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}
+          TZ: America/Sao_Paulo
         run: |
           mkdir _site
           tar --exclude=.git --exclude=.github --exclude=tools --exclude=dados --exclude=_site -cf - . | tar -x -C _site
           if ls dados/coleta-*.json >/dev/null 2>&1; then cp dados/coleta-*.json _site/data/; fi
+          if ls dados/coleta-2*.json >/dev/null 2>&1; then pip install -q cryptography && python tools/gerar_totais.py dados _site/data; fi
           ls _site _site/data
 
       - uses: actions/configure-pages@v6
