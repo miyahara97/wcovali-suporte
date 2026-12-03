@@ -21,4 +21,4 @@ function login() {
 }
 
 const s = auth.sessao();
-if (s) inicia(s); else login();
+if (s) inicia(s); else auth.entrarAberto().then(inicia).catch(login);   // sem senha; se a chave não estiver publicada, volta ao login

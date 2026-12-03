@@ -46,8 +46,30 @@ export async function entrar(login, pw) {
     const u = D.users.find(x => x.login === norm(login));
     if (!u || u.active === false || !ROLES.includes(u.role)) throw 0;
     /* os arquivos cifrados baixam enquanto a senha é verificada (PBKDF2 é a parte lenta) */
-    const baixa = ['avisos', 'sellers', 'escalas'].map(n => getJSON(`data/${n}.json`).catch(() => null));
     const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(u.iv) }, await kek(pw, b2u(u.salt), D.iter), b2u(u.key)));
+    const r = await monta(raw, u, D);
+    gravar(TK, { n: 0, ate: 0 });
+    return r;
+  } catch (e) {
+    if (e && e.message === 'http') throw new Error('rede');
+    const t2 = ler(TK) || { n: 0, ate: 0 };
+    if (++t2.n >= 5) { t2.ate = Date.now() + 2 * 60000; t2.n = 0; }
+    gravar(TK, t2);
+    throw new Error('cred');
+  }
+}
+
+/* Acesso sem senha (pedido do dono): o robô publica a chave dos dados em data/aberto.json e o portal entra como o primeiro admin. */
+export async function entrarAberto() {
+  const D = await getJSON('data/users.json');
+  const raw = b2u((await getJSON('data/aberto.json')).chave);
+  const u = D.users.find(x => x.role === 'admin' && x.active !== false);
+  if (!u) throw new Error('sem admin');
+  return monta(raw, u, D);
+}
+
+async function monta(raw, u, D) {
+    const baixa = ['avisos', 'sellers', 'escalas'].map(n => getJSON(`data/${n}.json`).catch(() => null));
     const [perfil, avisos, sel, escalas, usuarios] = await Promise.all([
       abre(raw, u.p),
       baixa[0].then(j => j ? abre(raw, j).catch(() => []) : []),
@@ -58,17 +80,9 @@ export async function entrar(login, pw) {
         try { const p = await abre(raw, x.p); return { ...base, nome: p.name || x.login, tel: p.tel || '' }; } catch (e) { return { ...base, nome: x.login, tel: '' }; }
       })) : [],
     ]);
-    gravar(TK, { n: 0, ate: 0 });
     const s = { v: VERSAO, login: u.login, role: u.role, nome: perfil.name || u.login, avisos, escalas, usuarios, exp: fimDoDia() };
     gravar(SK, s);
     if (sel) gravar(SELK, sel);
     try { localStorage.setItem(KEYK, u2b(raw)); } catch (e) { /* sem armazenamento */ }
     return s;
-  } catch (e) {
-    if (e && e.message === 'http') throw new Error('rede');
-    const t2 = ler(TK) || { n: 0, ate: 0 };
-    if (++t2.n >= 5) { t2.ate = Date.now() + 2 * 60000; t2.n = 0; }
-    gravar(TK, t2);
-    throw new Error('cred');
-  }
 }

@@ -88,6 +88,8 @@ jobs:
           tar --exclude=.git --exclude=.github --exclude=tools --exclude=dados --exclude=_site -cf - . | tar -x -C _site
           if ls dados/coleta-*.json >/dev/null 2>&1; then cp dados/coleta-*.json _site/data/; fi
           if ls dados/coleta-2*.json >/dev/null 2>&1; then pip install -q cryptography && python tools/gerar_totais.py dados _site/data; fi
+          # portal sem senha (decisao do dono): publica a chave dos dados para o portal abrir direto
+          if [ -n "$WC_DATA_KEY" ]; then printf '{"chave":"%s"}' "$WC_DATA_KEY" > _site/data/aberto.json; fi
           ls _site _site/data
 
       - uses: actions/configure-pages@v6
