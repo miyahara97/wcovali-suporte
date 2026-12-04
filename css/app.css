@@ -224,3 +224,4 @@ select.inp option{background:var(--card);color:var(--tx)}
 @media (max-width:1280px){.tw-x th,.tw-x td{padding:8px 8px}.tw-x table{font-size:.8rem}}
 /* tabela larga que cabe na tela sem rolagem horizontal (motorista x dia) */
 .tw-fit{overflow-x:hidden}.tw-fit table{table-layout:fixed;width:100%;font-size:.72rem}.tw-fit th,.tw-fit td{padding:6px 2px;white-space:normal;overflow-wrap:anywhere}.tw-fit th:first-child,.tw-fit td:first-child{width:24%;padding-left:8px}.tw-fit th:nth-child(2),.tw-fit td:nth-child(2){width:5.5%}.tw-fit th{position:static;line-height:1.15}.tw-fit small{font-weight:400;opacity:.7}
+.tw-fit th.r,.tw-fit td.r{text-align:center}

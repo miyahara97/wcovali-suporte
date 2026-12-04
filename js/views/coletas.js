@@ -2,7 +2,7 @@
    concentração de sellers (curva ABC) e sellers em queda. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, soma, diasEntre, addDias, paraData } from '../coleta.js';
+import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso } from '../coleta.js';
 import { opcoes, baseRotas } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros } from '../filtros.js';
 import { TARIFA } from '../config.js';
@@ -92,6 +92,7 @@ export default ({ S, C, depois, atualizado }) => {
         card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6'),
         card('Ritmo do mês', 'Acumulado dia a dia, este mês x mês anterior', '<div id="c-a"></div>', 'g6'),
         card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')),
+        card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g12'),
         card('Intensidade da coleta', pico[0] ? `Pacotes por hora, média das últimas 5 semanas · pico: ${DOW[pico[1]]} às ${String(pico[2]).padStart(2, '0')}h` : 'Pacotes por hora, média das últimas 5 semanas', '<div id="c-h"></div>', 'g7'),
         card('Concentração de sellers', n80 ? `${f.n1(n80 / ord.length * 100)}% dos sellers (${f.n(n80)}) geram 80% do volume` : 'Curva ABC', `<div id="c-abc"></div><p class="note">95% do volume vem de ${f.n(n95)} de ${f.n(ord.length)} sellers.</p>`, 'g5'),
         card('Sellers em queda', n <= 35 ? 'Mais de 25% abaixo do período anterior de mesmo tamanho' : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-queda"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Variação</th></tr></thead><tbody>${linhasQueda || '<tr><td colspan="4" class="vazio">Nenhum seller em queda relevante.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g6', n <= 35 ? botaoExcel('t-queda', 'Sellers em queda') : ''),
@@ -100,8 +101,11 @@ export default ({ S, C, depois, atualizado }) => {
 
     Ch.limpa();
     const hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
-    Ch.barras(document.getElementById('c-d'), { labels: dias.map(br), series: [{ name: 'Coletado', color: C.c1, data: dias.map(d => porDia.get(d) || 0) }], fmt: f.n, minX: 36, h: 190, legend: false, aria: 'Pacotes por dia' });
+    Ch.barras(document.getElementById('c-d'), { labels: dias.map(br), series: [{ name: 'Coletado', color: C.c1, data: dias.map(d => porDia.get(d) || 0) }], fmt: f.n, minX: 36, h: 190, legend: false, rotulos: true, aria: 'Pacotes por dia' });
     Ch.linha(document.getElementById('c-a'), { labels: Array.from({ length: Math.max(diaFim, nAnt) }, (_, i) => String(i + 1)), series: [{ name: 'Este mês', color: C.c1, data: cur.slice(0, diaFim), area: true }, { name: 'Mês anterior', color: C.c4, data: ant, dash: true }], fmt: f.n, minX: 20, h: 190, aria: 'Acumulado do mês' });
+    const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
+    const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
+    Ch.linha(document.getElementById('c-hr'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: br(F.fim), color: C.c1, data: hj, area: true }, { name: br(addDias(F.fim, -7)), color: C.c4, data: acH(addDias(F.fim, -7)), dash: true }], fmt: f.n, minX: 28, h: 190, aria: 'Acumulado por hora' });
     Ch.calor(document.getElementById('c-h'), { rows: semana.map(w => DOW[w]), cols: H.map(h => String(h).padStart(2, '0') + 'h'), data: matriz, fmt: v => f.n(v) + ' pacotes/h' });
     Ch.linha(document.getElementById('c-abc'), { labels: curva.map((_, i) => (i + 1) * 5 + '%'), series: [{ name: '% do volume', color: C.c2, data: curva, area: true }], fmt: v => v + '%', yFmt: v => v + '%', min: 0, max: 100, ticks: [0, 25, 50, 75, 100], minX: 46, h: 170, legend: false, aria: 'Curva ABC de sellers' });
     Ch.hbarras(document.getElementById('c-s'), { items: [...porSel].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, q]) => ({ label: info(id).nome, value: q, extra: info(id).motorista })), fmt: f.n, color: C.c1 });

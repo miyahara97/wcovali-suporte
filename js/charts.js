@@ -64,7 +64,7 @@ function barras(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
   reativo(el,W=>{
     const n=o.labels.length;const tot=i=>o.stacked?ss.reduce((a,s)=>a+s.data[i],0):Math.max(...ss.map(s=>s.data[i]));
     const mx=Math.max(...o.labels.map((_,i)=>tot(i)),o.line?Math.max(...o.line.data):0);const es=escala(mx,4);
-    const yl=Math.max(...es.ticks.map(t=>larg(o.yFmt?o.yFmt(t):fmt(t))));const L=Math.max(34,yl),Rr=8,T=10,B=26,iw=W-L-Rr,ih=h-T-B,band=iw/n;
+    const yl=Math.max(...es.ticks.map(t=>larg(o.yFmt?o.yFmt(t):fmt(t))));const L=Math.max(34,yl),Rr=8,T=o.rotulos?20:10,B=26,iw=W-L-Rr,ih=h-T-B,band=iw/n;
     const Y=v=>T+ih-v/es.max*ih;
     let s=`<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="${esc(o.aria||'Gráfico de barras')}">`;
     es.ticks.forEach(t=>{const y=Y(t);s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" class="ch-grid"/><text x="${L-8}" y="${y+4}" text-anchor="end" class="ch-ax">${esc(o.yFmt?o.yFmt(t):fmt(t))}</text>`});
@@ -72,6 +72,7 @@ function barras(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
     o.labels.forEach((lab,i)=>{const cx=L+band*i+band/2;let acc=0;
       ss.forEach((se,j)=>{const v=se.data[i];const x=o.stacked?cx-bw/2:cx-(bw*k)/2+j*bw;const y0=o.stacked?Y(acc+v):Y(v),hh=Math.max(0,(o.stacked?Y(acc):Y(0))-y0);
         s+=`<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(bw-(o.stacked?0:2)).toFixed(1)}" height="${hh.toFixed(1)}" rx="3" fill="${se.color}" ${o.destaqueUltimo&&i!==n-1?'opacity=".62"':''} class="ch-bar"/>`;acc+=v});
+      if(o.rotulos&&tot(i)&&band>=larg(fmt(tot(i)))+2)s+=`<text x="${cx}" y="${(Y(tot(i))-5).toFixed(1)}" text-anchor="middle" class="ch-ax" style="font-weight:600">${esc(fmt(tot(i)))}</text>`;
       s+=`<rect x="${L+band*i}" y="${T}" width="${band}" height="${ih}" fill="transparent" class="ch-hit" data-tip="${esc(tipLinha(lab,ss,i,fmt))}"/>`});
     const st=passo(n,iw,Math.max(o.minX||0,Math.max(...o.labels.map(l=>String(l).length))*6.4+14));o.labels.forEach((lab,i)=>{if((n-1-i)%st===0)s+=`<text x="${L+band*i+band/2}" y="${h-7}" text-anchor="middle" class="ch-ax">${esc(lab)}</text>`});
     if(o.line){const pts=o.line.data.map((v,i)=>[L+band*i+band/2,Y(v)]);s+=`<path d="${pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}" fill="none" stroke="${o.line.color}" stroke-width="2.4" stroke-linejoin="round"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.8" fill="${o.line.color}"/>`).join('')}
