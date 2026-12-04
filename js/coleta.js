@@ -8,7 +8,10 @@
    Índice (público, sem dados): data/coleta-index.json = { meses:["2026-11","2026-12"], atualizado:"..." }.
    Sem índice, o portal mostra dados de demonstração (faixa visível na tela). */
 import * as auth from './auth.js';
-import { SEMANAS, CLIENTE_UNICO } from './config.js';
+import { SEMANAS } from './config.js';
+/* cliente do iMile agrupado por marca: MARISA830, MARISA 43 -> Marisa; KWAI W2D FM -> Kwai; TikTok_BRA_L2L pick up -> TikTok */
+const MARCAS = { MARISA: 'Marisa', KWAI: 'Kwai', TIKTOK: 'TikTok', SHEIN: 'Shein' };
+const marca = c => { const k = String(c || '').toUpperCase().match(/^[A-Z]+/); return (k && MARCAS[k[0]]) || String(c || 'Sem cliente').trim(); };
 import { gerarDemo } from './demo.js';
 
 const HIST_DIAS = 7 * SEMANAS + 7;
@@ -38,7 +41,7 @@ export async function indiceDados() {
 function decodifica(m) {
   const { dic, dia, hora } = m, [ano, mes] = m.mes.split('-'), dd = n => `${ano}-${mes}-${String(n).padStart(2, '0')}`;
   const d = [], h = [];
-  for (let i = 0; i < dia.d.length; i++) d.push({ d: dd(dia.d[i]), c: CLIENTE_UNICO, s: dic.s[dia.s[i]][0], n: dic.s[dia.s[i]][1], o: dic.o[dia.o[i]], q: dia.q[i], u: dia.u && dia.u[i] != null ? dia.u[i] : null });
+  for (let i = 0; i < dia.d.length; i++) d.push({ d: dd(dia.d[i]), c: marca(dic.c[dia.c[i]]), s: dic.s[dia.s[i]][0], n: dic.s[dia.s[i]][1], o: dic.o[dia.o[i]], q: dia.q[i], u: dia.u && dia.u[i] != null ? dia.u[i] : null });
   for (let i = 0; i < hora.d.length; i++) h.push({ d: dd(hora.d[i]), h: hora.h[i], o: dic.o[hora.o[i]], q: hora.q[i] });
   return { dia: d, hora: h };
 }
