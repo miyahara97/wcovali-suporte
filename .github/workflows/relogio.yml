@@ -1,0 +1,45 @@
+# Relogio: o cron do GitHub descarta execucoes. Este workflow fica acordado ~5h50,
+# dispara "publicar.yml" aos :07 e :37 e, ao terminar, se redispara (GITHUB_TOKEN pode disparar workflow_dispatch).
+# O cron abaixo e so reserva: se a corrente quebrar, ele religa (fica na fila enquanto um relogio estiver rodando).
+name: Relogio das coletas
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/relogio.yml]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: relogio
+  cancel-in-progress: false
+
+jobs:
+  relogio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Disparar publicar aos :07 e :37
+        run: |
+          fim=$(( $(date +%s) + 350*60 ))
+          while :; do
+            agora=$(date +%s)
+            m=$(( (agora / 60) % 60 ))
+            if   [ $m -lt 7 ];  then alvo=7
+            elif [ $m -lt 37 ]; then alvo=37
+            else alvo=67; fi
+            prox=$(( agora - agora % 3600 + alvo*60 ))
+            [ $prox -ge $fim ] && break
+            sleep $(( prox - agora ))
+            gh workflow run publicar.yml --ref main && echo "disparado $(date -u +%H:%M)" || echo "falha ao disparar"
+          done
+      - name: Religar o relogio
+        if: always()
+        run: gh workflow run relogio.yml --ref main
