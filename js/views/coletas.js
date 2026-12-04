@@ -19,7 +19,7 @@ export const sai = () => solta();
 
 export default ({ S, C, depois, atualizado }) => {
   const opc = opcoes(S), base = baseRotas(S);
-  const info = id => base.get(id) || { id, nome: 'Seller ' + id, motorista: '', cidade: '', bairro: '' };
+  const info = id => base.get(id) || { id, nome: id ? 'Seller ' + id : 'Lojas Marisa (sem ID no iMile)', motorista: '', cidade: '', bairro: '' };
   depois(() => monta());
 
   async function carga() {
@@ -39,7 +39,11 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const ds = await carga(); if (!document.getElementById('res')) return; atualizado(ds);
-    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)) && (vazio(F.regioes) || F.regioes.has(i.regiao)) && (vazio(F.clientes) || F.clientes.has(r.c)); };
+    /* seller fora da base de rotas (lojas Marisa, drop off): região = a que o motorista que bipou mais coleta */
+    const cont = new Map(); for (const r of ds.dia) { const g = (base.get(r.s) || {}).regiao; if (!g) continue; const k = nomeOp(r.o); let x = cont.get(k); if (!x) cont.set(k, x = new Map()); x.set(g, (x.get(g) || 0) + r.q); }
+    const regMot = new Map([...cont].map(([k, x]) => [k, [...x].sort((a, b) => b[1] - a[1])[0][0]]));
+    const regiao = r => (base.get(r.s) || {}).regiao || regMot.get(nomeOp(r.o)) || 'Sem região';
+    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)) && (vazio(F.regioes) || F.regioes.has(regiao(r))) && (vazio(F.clientes) || F.clientes.has(r.c)); };
     const todas = ds.dia.filter(passa), rows = todas.filter(r => r.d >= F.ini && r.d <= F.fim), dias = diasEntre(F.ini, F.fim);
     if (!rows.length && (F.motoristas.size || F.sellers.size)) {
       const ult = todas.reduce((m, r) => r.d > m ? r.d : m, '');
@@ -81,7 +85,7 @@ export default ({ S, C, depois, atualizado }) => {
       return `<tr class="op" data-i="${i}" tabindex="0" style="cursor:pointer" aria-expanded="${aberto}"><td><span class="seta">${aberto ? '▾' : '▸'}</span> <b>${esc(x.nome)}</b> <span class="mut">${x.sel.length} sellers</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`
         + x.sel.map(s => `<tr class="op-s" data-p="${i}"${aberto ? '' : ' hidden'}><td style="padding-left:18px"><b>${esc(s.nome)}</b><br><small class="mut">${esc([s.end, s.bairro, s.cidade, s.cep && 'CEP ' + s.cep].filter(Boolean).join(' · '))}</small></td><td class="num r">${f.n(s.t)}</td>${celDias(s.m)}</tr>`).join(''); }).join('');
     /* comparativo: período atual x anterior de mesmo tamanho, por seller/motorista/cliente/região; altas ou quedas, top 10 */
-    const DIM = { s: r => r.s, m: r => nomeOp(r.o), c: r => r.c, r: r => info(r.s).regiao || 'Sem região' };
+    const DIM = { s: r => r.s, m: r => nomeOp(r.o), c: r => r.c, r: regiao };
     const comparativo = () => { if (n > 35) return []; const k = DIM[cmpK], A = new Map(), B = new Map();
       for (const r of todas) { if (r.d >= pAnt[0] && r.d <= pAnt[1]) A.set(k(r), (A.get(k(r)) || 0) + r.q); else if (r.d >= F.ini && r.d <= F.fim) B.set(k(r), (B.get(k(r)) || 0) + r.q); }
       return [...new Set([...A.keys(), ...B.keys()])].map(id => { const a = A.get(id) || 0, c = B.get(id) || 0; return { id, nome: cmpK === 's' ? info(id).nome : id, sub: cmpK === 's' ? info(id).motorista : '', a, c, d: c - a }; })
@@ -113,7 +117,7 @@ export default ({ S, C, depois, atualizado }) => {
     const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
     Ch.linha(document.getElementById('c-hr'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: br(F.fim), color: C.c1, data: hj, area: true }, { name: br(addDias(F.fim, -7)), color: C.c4, data: acH(addDias(F.fim, -7)), dash: true }], fmt: f.n, minX: 28, h: 190, aria: 'Acumulado por hora' });
     const desenhaTop = () => {
-      const m = new Map(), chave = r => topK === 'm' ? nomeOp(r.o) : topK === 'c' ? r.c : topK === 'r' ? info(r.s).regiao || 'Sem região' : r.s;
+      const m = new Map(), chave = r => topK === 'm' ? nomeOp(r.o) : topK === 'c' ? r.c : topK === 'r' ? regiao(r) : r.s;
       for (const r of rows) m.set(chave(r), (m.get(chave(r)) || 0) + r.q);
       Ch.hbarras(document.getElementById('c-s'), { items: [...m].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, q]) => ({ label: topK === 's' ? info(k).nome : k, value: q, extra: topK === 's' ? info(k).motorista : f.n1(q / (total || 1) * 100) + '% do total' })), fmt: f.n, color: C.c1 });
       el.querySelectorAll('#top-k button').forEach(b => b.classList.toggle('pri', b.dataset.k === topK));
