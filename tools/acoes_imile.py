@@ -5,9 +5,12 @@ Pedido (JSON em PEDIDO, vindo do botao do site ou do agendamento):
   {"acao": "trocar", "chaves": [chave...], "motorista": nome}   pacotes ja atribuidos dos sellers -> novo motorista
   {"acao": "desatribuir"}                                       tudo em Pickup In-Transit dos ultimos 21 dias
   {"acao": "base", "set": [seller...], "del": [chave...]}       edita a base de roteirizacao (sem iMile)
+  {"acao": "motoristas"}                                        puxa nome, codigo, telefone e CPF do Driver management
+  {"acao": "cadastro", "set": [{codigo, funcao, placa, veiculo, telefone}]}   dados locais do cadastro (sem iMile)
 Resultado: tabela no resumo do run (GITHUB_STEP_SUMMARY) e codigo de saida 1 se algo falhou.
 """
 import json
+import re
 import os
 import sys
 import time
@@ -20,6 +23,9 @@ import forecast_calc as fcalc  # noqa: E402
 
 API = "https://ds.imile.com/lm/express/ops/v1/lm/pickup/"
 URL_MOTORISTA = "https://ds.imile.com/hrms/user/associate/list"
+URL_DRIVERS = "https://ds.imile.com/lm/express/base/v1/biz/driver/page"
+URL_DRIVER = "https://ds.imile.com/lm/express/base/v1/biz/driver/detail?id="
+CADASTRO = Path(__file__).resolve().parent.parent / "data" / "motoristas.json"
 STATION = "DS FM WCL"
 MOTIVO = "Troca de Motorista"
 LOTE_ATRIBUIR, LOTE_CANCELAR, DIAS_TRANSITO = 5000, 200, 21
@@ -31,7 +37,7 @@ JS_API = """(async (url, corpo, recurso) => {
   const h = { accept: 'application/json, text/plain, */*', 'content-type': 'application/json', authorization: 'Bearer ' + ck('IMILE_ACCESS_TOKEN'),
     'front-sec': JSON.stringify({ orgId: 10, entId: 10, userCode: uc, moduleId: 10007, client: 'pc' }), hubcode: ck('currentOcCode'),
     lang: ck('LANG') || 'en_US', 'resource-code': recurso, 'sys-name': 'DS', 'sys-portal': 'DS', timezone: ck('TIMEZONE') || '-3', 'x-page-path': location.href };
-  try { const r = await fetch(url, { method: 'POST', credentials: 'include', headers: h, body: JSON.stringify(corpo) });
+  try { const r = await fetch(url, { method: corpo === null ? 'GET' : 'POST', credentials: 'include', headers: h, body: corpo === null ? undefined : JSON.stringify(corpo) });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
     return { status: r.status, json: j, txt: j ? null : t.slice(0, 300), hub: h.hubcode };
   } catch (e) { return { status: 0, txt: String(e) }; }
@@ -242,7 +248,81 @@ def acao_base(p, raw):
     registra("Base de roteirizacao", "-", "SUCESSO", f"{len(p.get('set') or [])} alterado(s), {len(p.get('del') or [])} removido(s); {len(base['sellers'])} sellers na base.")
 
 
-ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base}
+def telefone(m):
+    """Telefone para o WhatsApp: o do site vence; o do iMile so serve se nao vier mascarado."""
+    t = m.get("telefone") or ("" if "*" in (m.get("telefone_imile") or "") else m.get("telefone_imile") or "")
+    return t
+
+
+def mascara_cpf(v):
+    d = "".join(c for c in str(v or "") if c.isdigit())
+    return f"***.{d[3:6]}.{d[6:9]}-**" if len(d) == 11 else ("***" if d else "")
+
+
+def ler_cadastro(raw):
+    return coleta_io._abre(raw, json.loads(CADASTRO.read_text(encoding="utf-8"))) if CADASTRO.exists() else {"motoristas": []}
+
+
+def gravar_cadastro(raw, cad):
+    cad["atualizado"] = coleta_io.agora()
+    cad["motoristas"].sort(key=lambda m: m["nome"])
+    CADASTRO.write_text(json.dumps(coleta_io._cifra(raw, cad)), encoding="utf-8")
+
+
+def acao_motoristas(p, raw):
+    """Driver management (ativos do DS FM WCL): nome, codigo, telefone e CPF (mascarado). Campos do site ficam."""
+    im = IMile()
+    lista, pag = [], 1
+    while True:
+        ro = im.chamar(URL_DRIVERS, {"currentPage": pag, "showCount": 100, "showSubOrganizationEmployee": 1, "isDtl": "", "multiDriverCode": "", "vehicleModels": [],
+                                     "driverCode": "", "driverName": "", "functional": "", "vendorCode": "", "stationCode": im.hub, "status": "ACTIVE", "deptCode": "",
+                                     "postCode": "", "employeeTypeList": [], "auditStatus": "PASS", "auditType": ""}, "DriverManageCenter") or {}
+        lista += ro.get("results") or []
+        if pag * 100 >= ((ro.get("pagination") or {}).get("totalResult") or 0):
+            break
+        pag += 1
+    cad = ler_cadastro(raw)
+    por = {m["codigo"]: m for m in cad["motoristas"]}
+    vistos = set()
+    for d in lista:
+        cod = str(d.get("driverCode") or "").upper()
+        if not cod:
+            continue
+        det = im.chamar(URL_DRIVER + str(d.get("id")), None, "DriverManageCenter") or {}
+        tel = "".join(c for c in str(det.get("driverPhone") or d.get("driverPhone") or "") if c.isdigit() or c == "*")
+        m = por.setdefault(cod, {"codigo": cod, "funcao": "ajudante" if "(AJ)" in str(d.get("driverName")).upper() else "motorista", "placa": "", "veiculo": "", "telefone": ""})
+        m.update(nome=fcalc.limpo(det.get("driverName") or d.get("driverName")), telefone_imile=tel,
+                 cpf=mascara_cpf(((det.get("certificates") or {}).get("ID_CARD") or {}).get("number")), veiculo_imile=fcalc.limpo(det.get("vehicleModel")), ativo=True)
+        vistos.add(cod)
+    for cod, m in por.items():
+        if cod not in vistos:
+            m["ativo"] = False
+    cad["motoristas"] = list(por.values())
+    gravar_cadastro(raw, cad)
+    sem_tel = sum(1 for m in por.values() if m.get("ativo") and not telefone(m))
+    registra(f"{len(vistos)} motorista(s)", "-", "SUCESSO", f"Sincronizado com o iMile; {len(por) - len(vistos)} inativo(s); {sem_tel} sem telefone completo.")
+
+
+def acao_cadastro(p, raw):
+    cad = ler_cadastro(raw)
+    por = {m["codigo"]: m for m in cad["motoristas"]}
+    n = 0
+    for x in p.get("set") or []:
+        m = por.get(str(x.get("codigo", "")).upper())
+        if not m:
+            continue
+        funcao = "ajudante" if x.get("funcao") == "ajudante" else "motorista"
+        placa = fcalc.limpo(x.get("placa")).upper().replace("-", "")
+        if funcao == "motorista" and placa and not re.fullmatch(r"[A-Z]{3}\d[A-Z0-9]\d{2}", placa):
+            raise RuntimeError(f"Placa invalida para {m['nome']}: {placa}")
+        m.update(funcao=funcao, placa=placa if funcao == "motorista" else "", veiculo=fcalc.limpo(x.get("veiculo")) if funcao == "motorista" else "",
+                 telefone="".join(c for c in str(x.get("telefone") or "") if c.isdigit()))
+        n += 1
+    gravar_cadastro(raw, cad)
+    registra(f"{n} cadastro(s)", "-", "SUCESSO", "Dados do site gravados.")
+
+
+ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro}
 
 
 def main():

@@ -4,13 +4,15 @@ import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
 import { esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
+import * as R from '../report.js';
 
 const OVK = 'wc_fc_overrides';
 const kpi = (l, v, s = '') => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s}</span></div></div>`;
+const $id = id => document.getElementById(id);
 const lerOv = dia => { try { const o = JSON.parse(localStorage.getItem(OVK)); return o && o.dia === dia ? o.m : {}; } catch (e) { return {}; } };
 
 export default ({ S }) => {
-  let fc, ov = {}, busca = '', sel = new Set();
+  let fc, ov = {}, busca = '', sel = new Set(), CAD = new Map(), fila = [], enviados = new Set();
   const salvaOv = () => localStorage.setItem(OVK, JSON.stringify({ dia: fc.hoje, m: ov }));
   const mot = s => ov[s.chave] || s.motorista;
   setTimeout(carrega);
@@ -19,7 +21,7 @@ export default ({ S }) => {
     const raiz = document.getElementById('fc'); if (!raiz) return;
     try { fc = await decifra('data/forecast.json'); } catch (e) { raiz.innerHTML = '<p class="vazio">O forecast ainda não foi publicado. Ele aparece aqui na próxima atualização do robô (a cada 30 min).</p>'; return; }
     if (fc.erro) { raiz.innerHTML = `<div class="aviso" role="alert"><b>Falha ao ler as planilhas:</b> ${esc(fc.erro)}</div>`; return; }
-    ov = lerOv(fc.hoje); pinta();
+    ov = lerOv(fc.hoje); CAD = R.porNome(await R.cadastro()); pinta();
   }
 
   function calc() {
@@ -59,7 +61,7 @@ export default ({ S }) => {
           <button class="btn" id="fc-des">Desatribuir tudo (21 dias)</button></div>
           <p class="mut">Trocar motorista: marque os sellers na tabela, escolha o novo motorista e clique em Trocar.</p>
           <div class="bsc"><input class="inp" list="fc-mots" id="fc-novo" placeholder="Novo motorista…" aria-label="Novo motorista"><button class="btn" id="fc-tro">Trocar (${sel.size})</button></div>`, 'g5'),
-        card('Carga por motorista', 'Pacotes previstos hoje · linha = média', `<div class="tw tw-c" id="fc-carga"><table><thead><tr><th>Motorista</th><th class="r">Sellers</th><th class="r">Pacotes</th><th>Carga</th></tr></thead><tbody>${k.C.map(c => `<tr><td>${esc(c.m)}</td><td class="num r">${c.sel}</td><td class="num r"><b class="${c.pac > k.media * 1.5 ? 'ruim' : c.pac < k.media * 0.5 ? 'wn' : ''}">${f.n(c.pac)}</b></td><td>${prog(c.pac / max * 100)}</td></tr>`).join('')}</tbody></table></div>`, 'g12', botaoExcel('fc-carga', 'Carga por motorista')),
+        card('Carga e envio de rota', 'Pacotes previstos hoje · 📋 copia o report · 💬 copia e abre o WhatsApp do motorista (cole com Ctrl+V)', `<div class="tw tw-c" id="fc-carga"><table><thead><tr><th>Motorista</th><th class="r">Sellers</th><th class="r">Pacotes</th><th>Carga</th><th>WhatsApp</th><th class="r">Report</th></tr></thead><tbody>${k.C.map(c => { const tel = R.telefone(R.acha(CAD, c.m) || {}); return `<tr data-m="${esc(c.m)}"><td>${enviados.has(c.m) ? '✅ ' : ''}${esc(c.m)}</td><td class="num r">${c.sel}</td><td class="num r"><b class="${c.pac > k.media * 1.5 ? 'ruim' : c.pac < k.media * 0.5 ? 'wn' : ''}">${f.n(c.pac)}</b></td><td>${prog(c.pac / max * 100)}</td><td>${tel ? `<small>${esc(tel)}</small>` : '<small class="wn">sem telefone</small>'}</td><td class="r" style="white-space:nowrap"><button class="btn xl" data-rep="copia" title="Copiar report">📋</button> <button class="btn xl" data-rep="wa" title="Enviar pelo WhatsApp"${tel ? '' : ' disabled'}>💬</button></td></tr>`; }).join('')}</tbody></table></div>`, 'g12', `<div class="bsc">${fila.length ? `<button class="btn pri xl" id="fc-prox">Próximo: ${esc(R.curto(fila[0]))} (${fila.length})</button><button class="btn xl" id="fc-parar">Parar</button>` : `<button class="btn pri xl" id="fc-todos">Enviar todos (${k.C.filter(c => R.telefone(R.acha(CAD, c.m) || {})).length})</button>`}${botaoExcel('fc-carga', 'Carga por motorista')}</div>`),
         card('Sellers do dia', 'Edite o motorista; a mudança vale para a atribuição de hoje', `<div class="bsc"><input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller"><span class="mut">${f.n(linhas.length)} sellers</span></div>
           <div class="tw tw-b" id="fc-tab"><table><thead><tr><th></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="r">Pacotes</th><th>Motorista</th></tr></thead><tbody>${linhas.map(tr).join('') || '<tr><td colspan="6" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
           <datalist id="fc-mots">${fc.motoristas.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`, 'g12', botaoExcel('fc-xl', 'Forecast do dia')))}`;
@@ -73,7 +75,19 @@ export default ({ S }) => {
     fn(acompanha(box, rotulo)).catch(e => { box.className = 'aviso'; box.textContent = rotulo + ': ' + e.message; });
   }
 
+  async function envia(m, wa) {
+    const itens = calc().L.filter(s => s.m === m && s.n).sort((a, b) => String(a.cep).localeCompare(String(b.cep), 'pt-BR', { numeric: true }) || a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
+    const cad = R.acha(CAD, m) || {}, vei = cad.funcao === 'motorista' && cad.placa ? ` · ${cad.veiculo || ''} ${cad.placa}` : '';
+    const copiou = await R.copia(R.desenha(m, itens, f.dataBR(fc.hoje), vei), m);
+    if (wa) { R.whatsapp(R.telefone(cad), `Bom dia, ${R.curto(m).split(' ')[0]}! Sua rota de coleta de hoje (${f.dataBR(fc.hoje)}): ${itens.length} sellers, ${itens.reduce((t, s) => t + s.n, 0)} pacotes.${copiou ? '' : ' (imagem baixada: anexe o arquivo)'}`); enviados.add(m); }
+    else if (!copiou) alert('O navegador não deixou copiar; a imagem foi baixada.');
+  }
+
   function liga(k) {
+    $id('fc-carga').onclick = async e => { const b = e.target.closest('[data-rep]'); if (!b) return; b.disabled = true; try { await envia(b.closest('tr').dataset.m, b.dataset.rep === 'wa'); } finally { b.disabled = false; } if (b.dataset.rep === 'wa') pinta(); };
+    if ($id('fc-todos')) $id('fc-todos').onclick = () => { fila = k.C.map(c => c.m).filter(m => R.telefone(R.acha(CAD, m) || {})); pinta(); };
+    if ($id('fc-prox')) $id('fc-prox').onclick = async () => { await envia(fila.shift(), true); pinta(); };
+    if ($id('fc-parar')) $id('fc-parar').onclick = () => { fila = []; pinta(); };
     const $ = id => document.getElementById(id);
     let t; $('fc-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); $('fc-bs')?.focus(); }, 250); };
     $('fc-tab').onchange = e => {

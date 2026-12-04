@@ -43,9 +43,9 @@ jobs:
       - name: Guardar base de roteirizacao
         if: always()
         run: |
-          git diff --quiet -- data/roteirizacao.json && exit 0
+          git add -N data/motoristas.json 2>/dev/null; git diff --quiet -- data/roteirizacao.json data/motoristas.json && exit 0
           git config user.name "robo-acoes"
           git config user.email "robo-acoes@users.noreply.github.com"
-          git add data/roteirizacao.json
-          git commit -q -m "Base de roteirizacao atualizada pelo site"
+          git add data/roteirizacao.json data/motoristas.json 2>/dev/null || git add data/roteirizacao.json
+          git commit -q -m "Dados atualizados pelo site (base de roteirizacao / cadastro de motoristas)"
           git pull -q --rebase && git push -q
