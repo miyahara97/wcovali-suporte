@@ -2,7 +2,7 @@
    comparativo (altas e quedas), maiores e coletado por cliente e por motorista. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso, REGIAO_MARISA } from '../coleta.js';
+import { carregaPeriodo, horaPassa, soma, diasEntre, addDias, paraData, iso, REGIAO_MARISA } from '../coleta.js';
 import { opcoes, baseRotas } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS as CAMPOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
@@ -105,10 +105,10 @@ export default ({ S, C, depois, atualizado }) => {
         card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>${botaoMais('t-op', ops.length)}`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')));
 
     Ch.limpa();
-    const hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
+    const hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim && horaPassa(F)(r)) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
     Ch.barras(document.getElementById('c-d'), { labels: diasCol.map(br), series: [{ name: 'Coletado', color: C.c1, data: diasCol.map(d => porDia.get(d)) }], fmt: f.n, minX: 36, h: 190, legend: false, rotulos: true, aria: 'Pacotes por dia' });
     Ch.linha(document.getElementById('c-a'), { labels: Array.from({ length: Math.max(diaFim, nAnt) }, (_, i) => String(i + 1)), series: [{ name: 'Este mês', color: C.c1, data: cur.slice(0, diaFim), area: true }, { name: 'Mês anterior', color: C.c4, data: ant, dash: true }], fmt: f.n, minX: 20, h: 190, aria: 'Acumulado do mês' });
-    const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
+    const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d && horaPassa(F)(r)) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
     const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
     Ch.linha(document.getElementById('c-hr'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: br(F.fim), color: C.c1, data: hj, area: true }, { name: br(addDias(F.fim, -7)), color: C.c4, data: acH(addDias(F.fim, -7)), dash: true }], fmt: f.n, minX: 28, h: 190, aria: 'Acumulado por hora' });
     const desenhaTop = () => {

@@ -1,7 +1,7 @@
 /* Visão geral: só o dia de hoje. Coletado x previsto, receita do dia, visitas e a situação de cada motorista. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, addDias, hoje } from '../coleta.js';
+import { carregaPeriodo, addDias, hoje, horaPassa } from '../coleta.js';
 import { calcula, hhmm } from '../modelo.js';
 import { TARIFA, META } from '../config.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
@@ -21,7 +21,7 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'), h = hoje(), ds = await carregaPeriodo(S, h, h); if (!document.getElementById('res')) return;
     atualizado(ds);
-    const M = calcula(S, ds, { ...F, ini: h, fim: h }), t = M.tot, horas = ds.hora.filter(r => r.d === h);
+    const M = calcula(S, ds, { ...F, ini: h, fim: h }), t = M.tot, hp = horaPassa(F), horas = ds.hora.filter(r => r.d === h && hp(r));
     const prog_ = t.pacPrev > 0 ? t.pacCol / t.pacPrev * 100 : 0, corTaxa = v => v == null ? C.c4 : v >= META ? C.c3 : C.c4;
     const mots = M.motoristas.filter(m => m.nome !== '(sem rota)' && m.sellersPrev > 0), pend = mots.filter(m => m.pendentes > 0).length;
     const lista = [...mots].sort((a, b) => b.pendentes - a.pendentes || a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -40,7 +40,7 @@ ${kpi('Motoristas pendentes', `${pend}<em> de ${mots.length}</em>`, `${mots.leng
     const agora = new Date().getHours(), corte = H.filter(x => x <= agora).length;       // sem queda falsa nas horas que ainda não passaram
     const series = [{ name: 'Coletado hoje', color: C.c1, data: H.slice(0, corte).map(x => por.get(x) || 0), area: true }];
     const ref = [1, 2, 3, 4].map(k => addDias(h, -7 * k)).filter(d => ds.hora.some(r => r.d === d)), mm = new Map();
-    for (const r of ds.hora) if (ref.includes(r.d)) mm.set(r.h, (mm.get(r.h) || 0) + r.q);
+    for (const r of ds.hora) if (ref.includes(r.d) && hp(r)) mm.set(r.h, (mm.get(r.h) || 0) + r.q);
     if (ref.length) series.push({ name: 'Média dos últimos ' + ref.length + ' mesmos dias', color: C.c4, data: H.map(x => Math.round((mm.get(x) || 0) / ref.length)), dash: true });
     Ch.linha(document.getElementById('c-h'), { labels: H.map(x => String(x).padStart(2, '0') + 'h'), series, fmt: f.n, minX: 30, h: 220, aria: 'Pacotes coletados por hora' });
     for (const [id, v] of [['c-v', t.visit], ['c-c', t.collect]]) Ch.anel(document.getElementById(id), { size: 132, value: Math.min(v || 0, 100), max: 100, texto: pct(v), label: 'meta ' + META + '%', color: corTaxa(v), aria: id === 'c-v' ? 'Visit rate' : 'Collect rate' });

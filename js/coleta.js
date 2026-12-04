@@ -11,6 +11,10 @@ import * as auth from './auth.js';
 import { SEMANAS } from './config.js';
 /* cliente do iMile agrupado por marca: MARISA830, MARISA 43 -> Marisa; KWAI W2D FM -> Kwai; TikTok_BRA_L2L pick up -> TikTok */
 const MARCAS = { MARISA: 'Marisa', KWAI: 'Kwai', TIKTOK: 'TikTok', SHEIN: 'Shein' };
+/* motorista = quem bipou no iMile (CWL e WCL são o mesmo) */
+export const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile';
+/* coletas por hora só sabem quem bipou: com motorista filtrado, só as horas dele */
+export const horaPassa = f => r => !f.motoristas || !f.motoristas.size || f.motoristas.has(nomeOp(r.o));
 export const CLIENTES = Object.values(MARCAS);
 export const REGIAO_MARISA = 'SP Metro - Leste';   // lojas Marisa (sem seller no iMile) ficam nesta região
 export const marca = c => { const k = String(c || '').toUpperCase().match(/^[A-Z]+/); return (k && MARCAS[k[0]]) || String(c || 'Sem cliente').trim(); };

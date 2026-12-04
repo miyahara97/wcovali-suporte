@@ -1,7 +1,7 @@
 /* Rotas: sellers por motorista (previsto x coletado), mapa e base geral. Tudo responde aos filtros. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, addDias } from '../coleta.js';
+import { carregaPeriodo, addDias, horaPassa } from '../coleta.js';
 import { calcula, opcoes, hhmm } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import { localiza, coord, cepValido, naoAchados } from '../geo.js';
@@ -43,7 +43,7 @@ export default ({ S, C, depois, atualizado }) => {
         card('Pacotes por hora', 'Coletado no período, somando todos os dias', '<div id="c-h"></div>', 'g12'),
         card('Base geral', 'Previsto, coletado e hora do último pacote bipado por seller', `<div class="bsc"><input id="bs" class="inp" placeholder="Buscar vendedor, endereço, bairro, cidade ou motorista…" aria-label="Buscar na base" value="${esc(busca)}"><span id="bs-n" class="mut" role="status"></span></div><div class="tw tw-b" id="bs-t"></div>`, 'g12', botaoExcel('t-base', 'Base geral de sellers')));
     Ch.limpa();
-    const dias = M.dias, hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
+    const dias = M.dias, hm = new Map(); const hp = horaPassa(F); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim && hp(r)) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
     Ch.linha(document.getElementById('c-h'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: 'Coletado', color: C.c2, data: H.map(h => hm.get(h) || 0), area: true }], fmt: f.n, minX: 30, h: 170, legend: false, aria: 'Pacotes por hora' });
     EXPORTA.set('t-base', () => ({ cab: ['Vendedor', 'ID', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Previsto (pacotes)', 'Coletado (pacotes)', 'Último bip'], linhas: M.sellers.map(x => [x.nome, String(x.id), x.end, x.bairro, x.cidade, String(x.cep || ''), x.motorista, Math.round(x.prev), x.col, hhmm(x.ult)]) }));
     EXPORTA.set('t-mot', () => ({ cab: ['Motorista', 'Sellers previstos', 'Sellers visitados', 'Sellers pendentes', 'Pacotes', 'Visit rate', 'Collect rate', 'Último bip'], linhas: M.motoristas.map(m => [m.nome, m.sellersPrev, m.sellersCol, m.pendentes, m.pacCol, m.visit == null ? '' : { v: m.visit, t: 'pct' }, m.collect == null ? '' : { v: m.collect, t: 'pct' }, hhmm(m.ult)]) }));

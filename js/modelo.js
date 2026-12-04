@@ -1,5 +1,5 @@
 /* Cruza a base de rotas (seller -> motorista, endereço) com as coletas e a previsão. Telas só desenham o resultado. */
-import { diasEntre, previsaoDia, soma, CLIENTES, REGIAO_MARISA } from './coleta.js';
+import { diasEntre, previsaoDia, soma, horaPassa, CLIENTES, REGIAO_MARISA } from './coleta.js';
 
 const SEM_ROTA = '(sem rota)';
 const nomeMotorista = n => !n ? SEM_ROTA : /^WCL\s*-/i.test(n) ? n : 'WCL - ' + n;
@@ -29,7 +29,7 @@ export function calcula(S, ds, f) {
     x.col += r.q; if (r.u != null && (x.ult == null || r.u > x.ult)) x.ult = r.u; porData.set(r.d, (porData.get(r.d) || 0) + r.q); clientes.set(r.c, (clientes.get(r.c) || 0) + r.q);
   }
   /* horas: sem filtro de seller (a hora vem por operador), então só acompanha o período */
-  for (const r of ds.hora) if (r.d >= f.ini && r.d <= f.fim) horas.set(r.h, (horas.get(r.h) || 0) + r.q);
+  const hp = horaPassa(f); for (const r of ds.hora) if (r.d >= f.ini && r.d <= f.fim && hp(r)) horas.set(r.h, (horas.get(r.h) || 0) + r.q);
   let prevTotal = 0;
   if (ds.temHistorico) for (const d of dias) for (const [id, q] of previsaoDia(ds, d)) {
     if (!vazio(f.clientes)) continue;                    // a previsão não é separada por cliente
