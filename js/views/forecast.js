@@ -45,19 +45,21 @@ export default ({ S }) => {
       <td>${esc(s.endereco)}<small class="mut">${esc([s.bairro, s.cidade, s.cep].filter(Boolean).join(' · '))}</small></td>
       <td class="num r"><b>${f.n(s.n)}</b></td>
       <td><input class="inp" list="fc-mots" data-mot="${esc(s.chave)}" value="${esc(s.m)}" title="${esc(s.m)}" aria-label="Motorista de ${esc(s.vendedor)}">${!k.validos.has(s.m) && s.n ? '<small class="ruim">Fora da lista WCL</small>' : s.alt ? `<small class="mut">Base: ${esc(s.base || 'sem motorista')}</small>` : s.auto ? `<small class="wn">Por proximidade: ${esc(s.sug.de)}</small>` : ''}</td>
-      <td class="r"><button class="btn xl" data-wa="${esc(s.m)}" title="${comTel.has(s.m) ? 'Enviar a rota de ' + esc(s.m) + ' pelo WhatsApp' : 'Motorista sem telefone no cadastro'}" aria-label="Enviar rota pelo WhatsApp"${comTel.has(s.m) ? '' : ' disabled'}>${enviados.has(s.m) ? '✅' : '💬'}</button></td></tr>`;
+      <td class="r">${s.m && s.n ? `<button class="btn xl" data-wa="${esc(s.m)}" title="${comTel.has(s.m) ? 'Copiar a rota de ' + esc(s.m) + ' e abrir o WhatsApp dele' : 'Copiar a rota de ' + esc(s.m) + ' (sem telefone no cadastro)'}" aria-label="Rota de ${esc(s.m)}">${enviados.has(s.m) ? '✅' : comTel.has(s.m) ? '💬' : '📋'}</button>` : ''}</td></tr>`;
 
     el.innerHTML = `<div class="kpis k6">${kpi('Sellers hoje', f.n(k.L.length))}${kpi('Pacotes', f.n(k.pac))}${kpi('Motoristas', f.n(k.C.length), 'média ' + f.n(Math.round(k.media)) + ' pac.')}${kpi('Sellers novos', f.n(k.L.filter(s => s.novo).length))}${kpi('Roteirizados auto', f.n(nAuto))}${kpi('Sem motorista', f.n(k.semMot.length))}</div>
       <div class="${bloqueio ? 'aviso' : 'demo'}" role="status"><b>${verde ? 'Planilha atualizada hoje' : 'Sem atualização de hoje'}</b> (${f.dataBR(fc.hoje)}) · forecast gerado ${new Date(fc.atualizado).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${bloqueio ? ` · <b class="ruim">${esc(bloqueio)}</b>` : ''} <button class="btn xl" id="fc-atu">Atualizar agora</button></div>
       <div id="fc-run"></div>
-      ${card('Sellers do dia', 'Edite o motorista na linha · 💬 envia a rota daquele motorista pelo WhatsApp (a imagem vai copiada: cole com Ctrl+V)', `<div class="fc-bar">
+      ${card('Sellers do dia', 'Edite o motorista na linha · 📋 copia a rota do motorista da linha · 💬 copia e abre o WhatsApp dele (cole com Ctrl+V)', `<div class="fc-bar">
           <input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller"><span class="mut">${f.n(linhas.length)} sellers</span>
-          <span class="fc-sep"></span>
-          <button class="btn pri xl" id="fc-atr"${bloqueio ? ' disabled' : ''}>Atribuir ${f.n(k.pac)}</button><button class="btn xl" id="fc-des">Desatribuir (21 dias)</button>
-          <span class="fc-sep"></span>
+          <span class="fc-sep" aria-hidden="true"></span>
+          <button class="btn pri xl" id="fc-atr"${bloqueio ? ' disabled' : ''}>Atribuir ${f.n(k.pac)}</button>
+          <span class="fc-sep" aria-hidden="true"></span>
           <input class="inp" list="fc-mots" id="fc-novo" placeholder="Trocar marcados para…" aria-label="Novo motorista dos sellers marcados"><button class="btn xl" id="fc-tro">Trocar (${sel.size})</button>
-          <span class="fc-sep"></span>
-          ${fila.length ? `<button class="btn pri xl" id="fc-prox">💬 Próximo: ${esc(R.curto(fila[0]))} (${fila.length})</button><button class="btn xl" id="fc-parar">Parar</button>` : `<button class="btn xl" id="fc-todos"${comTel.size ? '' : ' disabled'}>💬 Enviar todos (${comTel.size})</button>`}</div>
+          <span class="fc-sep" aria-hidden="true"></span>
+          ${fila.length ? `<button class="btn pri xl" id="fc-prox">💬 Próximo: ${esc(R.curto(fila[0]))} (${fila.length})</button><button class="btn xl" id="fc-parar">Parar</button>` : `<button class="btn xl" id="fc-todos"${comTel.size ? '' : ' disabled'}>💬 Enviar todos (${comTel.size})</button>`}
+          <span class="fc-sep" aria-hidden="true"></span>
+          <button class="btn xl" id="fc-des">Desatribuir (21 dias)</button></div>
           <div class="tw tw-b fc-t" id="fc-tab"><table><colgroup><col style="width:34px"><col style="width:24%"><col><col style="width:68px"><col style="width:27%"><col style="width:52px"></colgroup>
           <thead><tr><th></th><th>Vendedor</th><th>Endereço</th><th class="r">Pac.</th><th>Motorista</th><th class="r" title="WhatsApp">💬</th></tr></thead><tbody>${linhas.map(tr).join('') || '<tr><td colspan="6" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
           <datalist id="fc-mots">${fc.motoristas.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`, 'g12', botaoExcel('fc-xl', 'Forecast do dia'))}`;
@@ -65,22 +67,24 @@ export default ({ S }) => {
     liga(k);
   }
 
+  const aviso = t => { const b = document.getElementById('fc-run'); if (b) { b.className = 'demo'; b.textContent = t; } };
   function roda(rotulo, fn) {
     const box = document.getElementById('fc-run');
     box.className = 'aviso'; box.textContent = rotulo + ': enviando…';
     fn(acompanha(box, rotulo)).catch(e => { box.className = 'aviso'; box.textContent = rotulo + ': ' + e.message; });
   }
 
+  const comTelefone = m => !!R.telefone(R.acha(CAD, m) || {});
   async function envia(m, wa) {
     const itens = calc().L.filter(s => s.m === m && s.n).sort((a, b) => String(a.cep).localeCompare(String(b.cep), 'pt-BR', { numeric: true }) || a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
     const cad = R.acha(CAD, m) || {}, vei = cad.funcao === 'motorista' && cad.placa ? ` · ${cad.veiculo || ''} ${cad.placa}` : '';
     const copiou = await R.copia(R.desenha(m, itens, f.dataBR(fc.hoje), vei), m);
     if (wa) { R.whatsapp(R.telefone(cad), `Bom dia, ${R.curto(m).split(' ')[0]}! Sua rota de coleta de hoje (${f.dataBR(fc.hoje)}): ${itens.length} sellers, ${itens.reduce((t, s) => t + s.n, 0)} pacotes.${copiou ? '' : ' (imagem baixada: anexe o arquivo)'}`); enviados.add(m); }
-    else if (!copiou) alert('O navegador não deixou copiar; a imagem foi baixada.');
+    else { enviados.add(m); if (!copiou) alert('O navegador não deixou copiar; a imagem foi baixada.'); else aviso(`Rota de ${R.curto(m)} copiada: cole com Ctrl+V.`); }
   }
 
   function liga(k) {
-    $id('fc-tab').onclick = async e => { const b = e.target.closest('[data-wa]'); if (!b) return; b.disabled = true; try { await envia(b.dataset.wa, true); } finally { b.disabled = false; } pinta(); };
+    $id('fc-tab').onclick = async e => { const b = e.target.closest('[data-wa]'); if (!b) return; b.disabled = true; try { await envia(b.dataset.wa, comTelefone(b.dataset.wa)); } finally { b.disabled = false; } pinta(); };
     if ($id('fc-todos')) $id('fc-todos').onclick = () => { fila = k.C.map(c => c.m).filter(m => R.telefone(R.acha(CAD, m) || {})); pinta(); };
     if ($id('fc-prox')) $id('fc-prox').onclick = async () => { await envia(fila.shift(), true); pinta(); };
     if ($id('fc-parar')) $id('fc-parar').onclick = () => { fila = []; pinta(); };
