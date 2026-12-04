@@ -1,5 +1,5 @@
 /* Coletas: análise do que foi coletado. Por motorista (dias, pacotes, receita), ritmo do mês, intensidade por hora,
-   concentração de sellers (curva ABC) e sellers em queda. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
+   comparativo (altas e quedas) e sellers em queda. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
 import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso } from '../coleta.js';
@@ -14,7 +14,7 @@ const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter
 const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile';   // motorista = quem bipou; CWL e WCL são o mesmo
 const br = s => s.slice(8) + '/' + s.slice(5, 7), vazio = s => s.size === 0, brl = f.brl2;
 const kpi = (l, v, s, d) => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row">${d || ''}<span class="sub">${s || ''}</span></div></div>`;
-let solta = () => {}, topK = 's', aviso = '';
+let solta = () => {}, topK = 's', cmpK = 's', cmpT = 'up', aviso = '';
 export const sai = () => solta();
 
 export default ({ S, C, depois, atualizado }) => {
@@ -61,10 +61,6 @@ export default ({ S, C, depois, atualizado }) => {
     const nAnt = diasEntre(iniAnt, addDias(iniMes, -1)).length, cur = acum(iniMes, F.fim), ant = acum(iniAnt, addDias(iniMes, -1));
     const ritmo = ant[Math.min(diaFim, nAnt) - 1] ? (cur[diaFim - 1] / ant[Math.min(diaFim, nAnt) - 1] - 1) * 100 : null;
 
-    /* curva ABC: quantos sellers concentram o volume */
-    const ord = [...porSel.values()].sort((a, b) => b - a); let ac = 0, n80 = 0, n95 = 0;
-    ord.forEach((q, i) => { ac += q; if (!n80 && ac >= total * .8) n80 = i + 1; if (!n95 && ac >= total * .95) n95 = i + 1; });
-    const curva = Array.from({ length: 20 }, (_, i) => { const k = Math.max(1, Math.round(ord.length * (i + 1) / 20)); return total ? Math.round(soma(ord.slice(0, k), x => x) / total * 100) : 0; });
 
     /* sellers em queda: período atual x período anterior de mesmo tamanho (até 35 dias) */
     const n = dias.length, pAnt = [addDias(F.ini, -n), addDias(F.ini, -1)], atual = porSel, antes = new Map();
@@ -84,11 +80,14 @@ export default ({ S, C, depois, atualizado }) => {
     const linhasOp = ops.map((x, i) => { const aberto = F.motoristas.has(x.nome);
       return `<tr class="op" data-i="${i}" tabindex="0" style="cursor:pointer" aria-expanded="${aberto}"><td><span class="seta">${aberto ? '▾' : '▸'}</span> <b>${esc(x.nome)}</b> <span class="mut">${x.sel.length} sellers</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`
         + x.sel.map(s => `<tr class="op-s" data-p="${i}"${aberto ? '' : ' hidden'}><td style="padding-left:18px"><b>${esc(s.nome)}</b><br><small class="mut">${esc([s.end, s.bairro, s.cidade, s.cep && 'CEP ' + s.cep].filter(Boolean).join(' · '))}</small></td><td class="num r">${f.n(s.t)}</td>${celDias(s.m)}</tr>`).join(''); }).join('');
-    const cmp = n <= 35 ? [...new Set([...atual.keys(), ...antes.keys()])].map(id => { const a = antes.get(id) || 0, c = atual.get(id) || 0; return { id, a, c, d: c - a }; }).filter(x => x.d) : [];
-    const sobe = cmp.filter(x => x.d > 0).sort((x, y) => y.d - x.d).slice(0, 5), desce = cmp.filter(x => x.d < 0).sort((x, y) => x.d - y.d).slice(0, 5);
-    const lCmp = (x, t) => `<tr><td><b>${esc(info(x.id).nome)}</b><br><small class="mut">${esc(info(x.id).motorista)}</small></td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta ${t}">${t === 'up' ? '▲ +' : '▼ '}${f.n(x.d)}</span></td></tr>`;
-    const sec = t => `<tr><td colspan="4" class="mut"><b>${t}</b></td></tr>`;
-    const linhasCmp = (sobe.length ? sec('Maiores aumentos') + sobe.map(x => lCmp(x, 'up')).join('') : '') + (desce.length ? sec('Maiores quedas') + desce.map(x => lCmp(x, 'dn')).join('') : '');
+    /* comparativo: período atual x anterior de mesmo tamanho, por seller/motorista/cliente/região; altas ou quedas, top 10 */
+    const DIM = { s: r => r.s, m: r => nomeOp(r.o), c: r => r.c, r: r => info(r.s).regiao || 'Sem região' };
+    const comparativo = () => { if (n > 35) return []; const k = DIM[cmpK], A = new Map(), B = new Map();
+      for (const r of todas) { if (r.d >= pAnt[0] && r.d <= pAnt[1]) A.set(k(r), (A.get(k(r)) || 0) + r.q); else if (r.d >= F.ini && r.d <= F.fim) B.set(k(r), (B.get(k(r)) || 0) + r.q); }
+      return [...new Set([...A.keys(), ...B.keys()])].map(id => { const a = A.get(id) || 0, c = B.get(id) || 0; return { id, nome: cmpK === 's' ? info(id).nome : id, sub: cmpK === 's' ? info(id).motorista : '', a, c, d: c - a }; })
+        .filter(x => cmpT === 'up' ? x.d > 0 : x.d < 0).sort((x, y) => cmpT === 'up' ? y.d - x.d : x.d - y.d).slice(0, 10); };
+    const linhasCmp = () => comparativo().map(x => `<tr><td><b>${esc(x.nome)}</b>${x.sub ? `<br><small class="mut">${esc(x.sub)}</small>` : ''}</td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta ${cmpT}">${cmpT === 'up' ? '▲ +' : '▼ '}${f.n(x.d)}</span></td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nada nesse recorte.</td></tr>';
+    const botoes = (id, op, at) => `<div class="seg" id="${id}">${op.map(([k, t]) => `<button type="button" class="btn${k === at ? ' pri' : ''}" data-k="${k}">${t}</button>`).join('')}</div>`;
     const cli = new Map(), cliSel = new Map(); for (const r of rows) { let x = cli.get(r.c); if (!x) cli.set(r.c, x = new Map()); x.set(r.d, (x.get(r.d) || 0) + r.q); (cliSel.get(r.c) || cliSel.set(r.c, new Set()).get(r.c)).add(r.s); }
     const clis = [...cli].map(([nome, m]) => ({ nome, m, t: soma([...m.values()], v => v), s: cliSel.get(nome).size })).sort((a, b) => b.t - a.t);
     const linhasCli = clis.map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="mut">${x.s} sellers · ${f.n1(x.t / (total || 1) * 100)}%</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`).join('');
@@ -99,8 +98,7 @@ export default ({ S, C, depois, atualizado }) => {
         card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6'),
         card('Ritmo do mês', 'Acumulado dia a dia, este mês x mês anterior', '<div id="c-a"></div>', 'g6'),
         card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g12'),
-        card('Comparativo de sellers', n <= 35 ? `Maiores aumentos e quedas de pacotes x ${br(pAnt[0])}–${br(pAnt[1])} (período anterior de mesmo tamanho)` : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-cmp"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Diferença</th></tr></thead><tbody>${linhasCmp || '<tr><td colspan="4" class="vazio">Sem variação no período.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g7', n <= 35 ? botaoExcel('t-cmp', 'Comparativo de sellers') : ''),
-        card('Concentração de sellers', n80 ? `${f.n1(n80 / ord.length * 100)}% dos sellers (${f.n(n80)}) geram 80% do volume` : 'Curva ABC', `<div id="c-abc"></div><p class="note">95% do volume vem de ${f.n(n95)} de ${f.n(ord.length)} sellers.</p>`, 'g5'),
+        card('Comparativo', n <= 35 ? `Maiores altas e quedas de pacotes x ${br(pAnt[0])}–${br(pAnt[1])} (período anterior de mesmo tamanho)` : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="cmp-f">${botoes('cmp-t', [['up', 'Maiores altas'], ['dn', 'Maiores quedas']], cmpT)}${botoes('cmp-k', [['s', 'Sellers'], ['m', 'Motoristas'], ['c', 'Clientes'], ['r', 'Região']], cmpK)}</div><div class="tw tw-x" id="t-cmp"><table><thead><tr><th>Nome</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Diferença</th></tr></thead><tbody>${linhasCmp()}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g12', n <= 35 ? botaoExcel('t-cmp', 'Comparativo') : ''),
         card('Sellers em queda', n <= 35 ? 'Mais de 25% abaixo do período anterior de mesmo tamanho' : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-queda"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Variação</th></tr></thead><tbody>${linhasQueda || '<tr><td colspan="4" class="vazio">Nenhum seller em queda relevante.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g6', n <= 35 ? botaoExcel('t-queda', 'Sellers em queda') : ''),
         card('Maiores', 'Top 10 do período', '<div id="c-s"></div>', 'g6', `<div class="seg" id="top-k">${[['s', 'Sellers'], ['m', 'Motoristas'], ['c', 'Clientes'], ['r', 'Região']].map(([k, t]) => `<button type="button" class="btn${k === topK ? ' pri' : ''}" data-k="${k}">${t}</button>`).join('')}</div>`),
         card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')),
@@ -114,7 +112,6 @@ export default ({ S, C, depois, atualizado }) => {
     const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
     const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
     Ch.linha(document.getElementById('c-hr'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: br(F.fim), color: C.c1, data: hj, area: true }, { name: br(addDias(F.fim, -7)), color: C.c4, data: acH(addDias(F.fim, -7)), dash: true }], fmt: f.n, minX: 28, h: 190, aria: 'Acumulado por hora' });
-    Ch.linha(document.getElementById('c-abc'), { labels: curva.map((_, i) => (i + 1) * 5 + '%'), series: [{ name: '% do volume', color: C.c2, data: curva, area: true }], fmt: v => v + '%', yFmt: v => v + '%', min: 0, max: 100, ticks: [0, 25, 50, 75, 100], minX: 46, h: 170, legend: false, aria: 'Curva ABC de sellers' });
     const desenhaTop = () => {
       const m = new Map(), chave = r => topK === 'm' ? nomeOp(r.o) : topK === 'c' ? r.c : topK === 'r' ? info(r.s).regiao || 'Sem região' : r.s;
       for (const r of rows) m.set(chave(r), (m.get(chave(r)) || 0) + r.q);
@@ -128,7 +125,9 @@ export default ({ S, C, depois, atualizado }) => {
     EXPORTA.set('t-op', () => ({ cab: ['Motorista', 'Seller', 'ID seller', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Total', ...diasCol],
       linhas: ops.flatMap(x => [[x.nome, '(total do motorista)', '', '', '', '', '', x.t, ...diasCol.map(d => x.m.get(d) || 0)],
         ...x.sel.map(s => [x.nome, s.nome, String(s.id), s.end || '', s.bairro || '', s.cidade || '', String(s.cep || ''), s.t, ...diasCol.map(d => s.m.get(d) || 0)])]) }));
-    EXPORTA.set('t-cmp', () => ({ cab: ['Tipo', 'Seller', 'Motorista', 'Antes', 'Agora', 'Diferença'], linhas: [...sobe.map(x => ['Aumento', info(x.id).nome, info(x.id).motorista, x.a, x.c, x.d]), ...desce.map(x => ['Queda', info(x.id).nome, info(x.id).motorista, x.a, x.c, x.d])] }));
+    EXPORTA.set('t-cmp', () => ({ cab: ['Nome', 'Detalhe', 'Antes', 'Agora', 'Diferença'], linhas: comparativo().map(x => [x.nome, x.sub, x.a, x.c, x.d]) }));
+    const cf = el.querySelector('.cmp-f'); if (cf) cf.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.parentElement.id === 'cmp-t') cmpT = b.dataset.k; else cmpK = b.dataset.k;
+      cf.querySelectorAll('button').forEach(x => x.classList.toggle('pri', x.dataset.k === (x.parentElement.id === 'cmp-t' ? cmpT : cmpK))); el.querySelector('#t-cmp tbody').innerHTML = linhasCmp(); };
     EXPORTA.set('t-cli', () => ({ cab: ['Cliente', 'Sellers', 'Total', ...diasCol], linhas: clis.map(x => [x.nome, x.s, x.t, ...diasCol.map(d => x.m.get(d) || 0)]) }));
     EXPORTA.set('t-dia', () => ({ cab: ['Data', 'Dia', 'Pacotes', 'Sellers', 'Receita (R$)'], linhas: dias.filter(d => porDia.has(d)).map(d => [d, DOW[paraData(d).getDay()], porDia.get(d), sellersDia.get(d).size, { v: porDia.get(d) * TARIFA, t: 'brl' }]) }));
   }
