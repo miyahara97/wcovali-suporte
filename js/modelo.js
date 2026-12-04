@@ -55,7 +55,7 @@ export function calcula(S, ds, f) {
 }
 export const opcoes = S => {
   const b = [...baseRotas(S).values()], u = k => [...new Set(b.map(x => x[k]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-  return { motoristas: u('motorista'), cidades: u('cidade'), bairros: u('bairro'), sellers: b.map(x => ({ v: x.id, t: x.nome + ' · ' + x.id })).sort((x, y) => x.t.localeCompare(y.t, 'pt-BR')) };
+  return { motoristas: u('motorista'), cidades: u('cidade'), bairros: u('bairro'), regioes: u('regiao'), sellers: b.map(x => ({ v: x.id, t: x.nome + ' · ' + x.id })).sort((x, y) => x.t.localeCompare(y.t, 'pt-BR')) };
 };
 
 /* minutos desde 00:00 -> "HH:MM" */

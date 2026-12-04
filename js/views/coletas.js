@@ -9,12 +9,12 @@ import { TARIFA } from '../config.js';
 import { esc, cor, card, grid, faixaDemo, prog, botaoExcel, EXPORTA } from '../ui.js';
 import { hhmm } from '../modelo.js';
 
-const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros'];
+const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros', 'regioes'];
 const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile';   // motorista = quem bipou; CWL e WCL são o mesmo
 const br = s => s.slice(8) + '/' + s.slice(5, 7), vazio = s => s.size === 0, brl = f.brl2;
 const kpi = (l, v, s, d) => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row">${d || ''}<span class="sub">${s || ''}</span></div></div>`;
-let solta = () => {};
+let solta = () => {}, topK = 's', aviso = '';
 export const sai = () => solta();
 
 export default ({ S, C, depois, atualizado }) => {
@@ -39,8 +39,12 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const ds = await carga(); if (!document.getElementById('res')) return; atualizado(ds);
-    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)); };
+    const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)) && (vazio(F.regioes) || F.regioes.has(i.regiao)); };
     const todas = ds.dia.filter(passa), rows = todas.filter(r => r.d >= F.ini && r.d <= F.fim), dias = diasEntre(F.ini, F.fim);
+    if (!rows.length && (F.motoristas.size || F.sellers.size)) {
+      const ult = todas.reduce((m, r) => r.d > m ? r.d : m, '');
+      if (ult) { aviso = `Sem coletas de ${br(F.ini)} a ${br(F.fim)} para o filtro escolhido · mostrando o último dia coletado (${br(ult)}).`; F.ini = F.fim = ult; F.preset = 'custom'; return monta(); }
+    }
     const total = soma(rows, r => r.q), porDia = new Map(), porSel = new Map(), sellersDia = new Map(), mot = new Map();
     for (const r of rows) {
       porDia.set(r.d, (porDia.get(r.d) || 0) + r.q); porSel.set(r.s, (porSel.get(r.s) || 0) + r.q);
@@ -56,13 +60,6 @@ export default ({ S, C, depois, atualizado }) => {
     const acum = (ini, fim) => { const p = new Map(); for (const r of todas) if (r.d >= ini && r.d <= fim) p.set(+r.d.slice(8), (p.get(+r.d.slice(8)) || 0) + r.q); let a = 0; return diasEntre(ini, fim).map((_, i) => (a += p.get(i + 1) || 0)); };
     const nAnt = diasEntre(iniAnt, addDias(iniMes, -1)).length, cur = acum(iniMes, F.fim), ant = acum(iniAnt, addDias(iniMes, -1));
     const ritmo = ant[Math.min(diaFim, nAnt) - 1] ? (cur[diaFim - 1] / ant[Math.min(diaFim, nAnt) - 1] - 1) * 100 : null;
-
-    /* intensidade: média de pacotes por hora, por dia da semana (últimas 5 semanas até o fim do período) */
-    const j0 = addDias(F.fim, -34), mapaH = new Map(), ocorr = new Map();
-    for (const r of ds.hora) if (r.d >= j0 && r.d <= F.fim) { const w = paraData(r.d).getDay(), k = w * 100 + r.h; mapaH.set(k, (mapaH.get(k) || 0) + r.q); }
-    for (const d of new Set(ds.hora.filter(r => r.d >= j0 && r.d <= F.fim).map(r => r.d))) { const w = paraData(d).getDay(); ocorr.set(w, (ocorr.get(w) || 0) + 1); }
-    const semana = [1, 2, 3, 4, 5, 6], matriz = semana.map(w => H.map(h => Math.round((mapaH.get(w * 100 + h) || 0) / (ocorr.get(w) || 1))));
-    const pico = (() => { let b = [0, 0, 0]; semana.forEach((w, i) => H.forEach((h, j) => { if (matriz[i][j] > b[0]) b = [matriz[i][j], w, h]; })); return b; })();
 
     /* curva ABC: quantos sellers concentram o volume */
     const ord = [...porSel.values()].sort((a, b) => b - a); let ac = 0, n80 = 0, n95 = 0;
@@ -87,18 +84,23 @@ export default ({ S, C, depois, atualizado }) => {
     const linhasOp = ops.map((x, i) => { const aberto = F.motoristas.has(x.nome);
       return `<tr class="op" data-i="${i}" tabindex="0" style="cursor:pointer" aria-expanded="${aberto}"><td><span class="seta">${aberto ? '▾' : '▸'}</span> <b>${esc(x.nome)}</b> <span class="mut">${x.sel.length} sellers</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`
         + x.sel.map(s => `<tr class="op-s" data-p="${i}"${aberto ? '' : ' hidden'}><td style="padding-left:18px"><b>${esc(s.nome)}</b><br><small class="mut">${esc([s.end, s.bairro, s.cidade, s.cep && 'CEP ' + s.cep].filter(Boolean).join(' · '))}</small></td><td class="num r">${f.n(s.t)}</td>${celDias(s.m)}</tr>`).join(''); }).join('');
+    const cmp = n <= 35 ? [...new Set([...atual.keys(), ...antes.keys()])].map(id => { const a = antes.get(id) || 0, c = atual.get(id) || 0; return { id, a, c, d: c - a }; }).filter(x => x.d) : [];
+    const sobe = cmp.filter(x => x.d > 0).sort((x, y) => y.d - x.d).slice(0, 5), desce = cmp.filter(x => x.d < 0).sort((x, y) => x.d - y.d).slice(0, 5);
+    const lCmp = (x, t) => `<tr><td><b>${esc(info(x.id).nome)}</b><br><small class="mut">${esc(info(x.id).motorista)}</small></td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta ${t}">${t === 'up' ? '▲ +' : '▼ '}${f.n(x.d)}</span></td></tr>`;
+    const sec = t => `<tr><td colspan="4" class="mut"><b>${t}</b></td></tr>`;
+    const linhasCmp = (sobe.length ? sec('Maiores aumentos') + sobe.map(x => lCmp(x, 'up')).join('') : '') + (desce.length ? sec('Maiores quedas') + desce.map(x => lCmp(x, 'dn')).join('') : '');
     const linhasQueda = queda.map(x => `<tr><td><b>${esc(info(x.id).nome)}</b><br><small class="mut">${esc(info(x.id).motorista)}</small></td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta dn">▼ ${f.n1(Math.abs(x.v))}%</span></td></tr>`).join('');
 
-    el.innerHTML = faixaDemo(ds) + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
+    el.innerHTML = faixaDemo(ds) + (aviso ? `<p class="note" role="status">${esc(aviso)}</p>` : '') + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
       + grid(
         card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6'),
         card('Ritmo do mês', 'Acumulado dia a dia, este mês x mês anterior', '<div id="c-a"></div>', 'g6'),
         card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g12'),
-        card('Intensidade da coleta', pico[0] ? `Pacotes por hora, média das últimas 5 semanas · pico: ${DOW[pico[1]]} às ${String(pico[2]).padStart(2, '0')}h` : 'Pacotes por hora, média das últimas 5 semanas', '<div id="c-h"></div>', 'g7'),
+        card('Comparativo de sellers', n <= 35 ? `Maiores aumentos e quedas de pacotes x ${br(pAnt[0])}–${br(pAnt[1])} (período anterior de mesmo tamanho)` : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-cmp"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Diferença</th></tr></thead><tbody>${linhasCmp || '<tr><td colspan="4" class="vazio">Sem variação no período.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g7', n <= 35 ? botaoExcel('t-cmp', 'Comparativo de sellers') : ''),
         card('Concentração de sellers', n80 ? `${f.n1(n80 / ord.length * 100)}% dos sellers (${f.n(n80)}) geram 80% do volume` : 'Curva ABC', `<div id="c-abc"></div><p class="note">95% do volume vem de ${f.n(n95)} de ${f.n(ord.length)} sellers.</p>`, 'g5'),
-        card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')),
         card('Sellers em queda', n <= 35 ? 'Mais de 25% abaixo do período anterior de mesmo tamanho' : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-queda"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Variação</th></tr></thead><tbody>${linhasQueda || '<tr><td colspan="4" class="vazio">Nenhum seller em queda relevante.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g6', n <= 35 ? botaoExcel('t-queda', 'Sellers em queda') : ''),
-        card('Maiores sellers', 'Top 10 do período', '<div id="c-s"></div>', 'g6'),
+        card('Maiores', 'Top 10 do período', '<div id="c-s"></div>', 'g6', `<div class="seg" id="top-k">${[['s', 'Sellers'], ['m', 'Motoristas'], ['r', 'Região']].map(([k, t]) => `<button type="button" class="btn${k === topK ? ' pri' : ''}" data-k="${k}">${t}</button>`).join('')}</div>`),
+        card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')),
         card('Por dia', 'Pacotes, sellers e receita', `<div class="tw tw-x" id="t-dia"><table><thead><tr><th>Dia</th><th class="r">Pacotes</th><th class="r">Sellers</th><th class="r">Receita</th></tr></thead><tbody>${linhasDia || '<tr><td colspan="4" class="vazio">Sem coletas.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-dia', 'Coletas por dia')));
 
     Ch.limpa();
@@ -108,14 +110,21 @@ export default ({ S, C, depois, atualizado }) => {
     const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
     const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
     Ch.linha(document.getElementById('c-hr'), { labels: H.map(h => String(h).padStart(2, '0') + 'h'), series: [{ name: br(F.fim), color: C.c1, data: hj, area: true }, { name: br(addDias(F.fim, -7)), color: C.c4, data: acH(addDias(F.fim, -7)), dash: true }], fmt: f.n, minX: 28, h: 190, aria: 'Acumulado por hora' });
-    Ch.calor(document.getElementById('c-h'), { rows: semana.map(w => DOW[w]), cols: H.map(h => String(h).padStart(2, '0') + 'h'), data: matriz, fmt: v => f.n(v) + ' pacotes/h' });
     Ch.linha(document.getElementById('c-abc'), { labels: curva.map((_, i) => (i + 1) * 5 + '%'), series: [{ name: '% do volume', color: C.c2, data: curva, area: true }], fmt: v => v + '%', yFmt: v => v + '%', min: 0, max: 100, ticks: [0, 25, 50, 75, 100], minX: 46, h: 170, legend: false, aria: 'Curva ABC de sellers' });
-    Ch.hbarras(document.getElementById('c-s'), { items: [...porSel].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, q]) => ({ label: info(id).nome, value: q, extra: info(id).motorista })), fmt: f.n, color: C.c1 });
+    const desenhaTop = () => {
+      const m = new Map(), chave = r => topK === 'm' ? nomeOp(r.o) : topK === 'r' ? info(r.s).regiao || 'Sem região' : r.s;
+      for (const r of rows) m.set(chave(r), (m.get(chave(r)) || 0) + r.q);
+      Ch.hbarras(document.getElementById('c-s'), { items: [...m].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, q]) => ({ label: topK === 's' ? info(k).nome : k, value: q, extra: topK === 's' ? info(k).motorista : f.n1(q / (total || 1) * 100) + '% do total' })), fmt: f.n, color: C.c1 });
+      el.querySelectorAll('#top-k button').forEach(b => b.classList.toggle('pri', b.dataset.k === topK));
+    };
+    desenhaTop(); el.querySelector('#top-k').onclick = e => { const b = e.target.closest('button'); if (b) { topK = b.dataset.k; desenhaTop(); } };
+    aviso = '';
     const to = el.querySelector('#t-op'); const abre = tr => { const v = tr.getAttribute('aria-expanded') !== 'true'; tr.setAttribute('aria-expanded', v); tr.querySelector('.seta').textContent = v ? '▾' : '▸'; to.querySelectorAll(`.op-s[data-p="${tr.dataset.i}"]`).forEach(s => { s.hidden = !v; }); };
     if (to) { to.onclick = e => { const tr = e.target.closest('.op'); if (tr) abre(tr); }; to.onkeydown = e => { const tr = e.target.closest('.op'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abre(tr); } }; }
     EXPORTA.set('t-op', () => ({ cab: ['Motorista', 'Seller', 'ID seller', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Total', ...diasCol],
       linhas: ops.flatMap(x => [[x.nome, '(total do motorista)', '', '', '', '', '', x.t, ...diasCol.map(d => x.m.get(d) || 0)],
         ...x.sel.map(s => [x.nome, s.nome, String(s.id), s.end || '', s.bairro || '', s.cidade || '', String(s.cep || ''), s.t, ...diasCol.map(d => s.m.get(d) || 0)])]) }));
+    EXPORTA.set('t-cmp', () => ({ cab: ['Tipo', 'Seller', 'Motorista', 'Antes', 'Agora', 'Diferença'], linhas: [...sobe.map(x => ['Aumento', info(x.id).nome, info(x.id).motorista, x.a, x.c, x.d]), ...desce.map(x => ['Queda', info(x.id).nome, info(x.id).motorista, x.a, x.c, x.d])] }));
     EXPORTA.set('t-dia', () => ({ cab: ['Data', 'Dia', 'Pacotes', 'Sellers', 'Receita (R$)'], linhas: dias.filter(d => porDia.has(d)).map(d => [d, DOW[paraData(d).getDay()], porDia.get(d), sellersDia.get(d).size, { v: porDia.get(d) * TARIFA, t: 'brl' }]) }));
   }
   return '<div id="cl"><p class="vazio">Carregando…</p></div>';

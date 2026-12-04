@@ -2,9 +2,9 @@
 import { esc } from './ui.js';
 import { iso, addDias, paraData, hoje } from './coleta.js';
 
-export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() };
-const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
-const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', clientes: 'Cliente' };
+export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), regioes: new Set(), clientes: new Set() };
+const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', ult7: 'Últimos 7 dias', ult30: 'Últimos 30 dias', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
+const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', regioes: 'Região', clientes: 'Cliente' };
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
 const ICO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
@@ -13,6 +13,8 @@ export function intervalo(p) {
   const h = hoje(), d = paraData(h), seg = addDias(h, -((d.getDay() + 6) % 7));
   if (p === 'ontem') return [addDias(h, -1), addDias(h, -1)];
   if (p === 'semana') return [seg, h];
+  if (p === 'ult7') return [addDias(h, -6), h];
+  if (p === 'ult30') return [addDias(h, -29), h];
   if (p === 'mes') return [h.slice(0, 8) + '01', h];
   if (p === 'q1') return [h.slice(0, 8) + '01', h.slice(8) < '15' ? h : h.slice(0, 8) + '15'];
   if (p === 'q2') { if (h.slice(8) >= '16') return [h.slice(0, 8) + '16', h]; const u = addDias(h.slice(0, 8) + '01', -1); return [u.slice(0, 8) + '16', u]; }   // antes do dia 16: 2ª quinzena do mês passado
