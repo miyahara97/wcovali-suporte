@@ -119,6 +119,7 @@ TITULOS = tuple(t for _, t in COLUNAS)
 IDX_STATION = CHAVES.index("scanStation")
 
 
+_AUTH = re.compile(r"^(authorization|.*token.*|x-.*|lang|.*tenant.*|(?!user-agent).*user.*)$", re.I)
 _OCULTAR = os.environ.get("GITHUB_ACTIONS") == "true" and not os.environ.get("WC_LOG_DETALHADO")
 _VOLUME = re.compile(r"registros|waybill|passou do limite|total|pagina|sem coleta|estacoes inesperadas|Validacao", re.I)
 
@@ -330,6 +331,9 @@ class CDP:
             self.atividade = time.monotonic()
             if "imile" in url and url not in self.urls_imile and len(self.urls_imile) < 40:
                 self.urls_imile.append(url)
+            hs = req.get("headers") or {}
+            if "imile.com" in url and req.get("method") != "OPTIONS" and any(_AUTH.search(k) for k in hs):
+                self.api_geral = (p.get("requestId"), dict(hs), url)    # reserva: auth de qualquer chamada da API do iMile
             if "receive/query" in url and req.get("method") != "OPTIONS":
                 info = self.rede.setdefault(p.get("requestId"), {"em": time.monotonic()})
                 info["headers"] = dict(req.get("headers") or {})
@@ -378,6 +382,14 @@ class CDP:
         eventos = ", ".join(f"{k.split('.')[1]}={v}" for k, v in sorted(self.contagem.items())) or "nenhum evento Network recebido"
         urls = "; ".join(self.urls_imile[-8:]) or "nenhuma"
         return f"{self.requisicoes} requisicoes de rede ({eventos}). URLs imile: {urls}"
+
+    def cabecalhos_api(self):
+        """Reserva quando a tela Scan Query nao monta: headers de autenticacao de qualquer chamada da API do iMile."""
+        g = getattr(self, "api_geral", None)
+        if not g:
+            return None
+        bruto = {**self.extras.get(g[0], {}), **g[1]}
+        return {k: v for k, v in bruto.items() if not k.startswith(":") and k.lower() not in HEADERS_IGNORADOS}, g[2]
 
     def cabecalhos_query(self):
         """None: a tela ainda nao chamou a API. (headers, url): primeira chamada (headers pode vir vazio se so ha cookies)."""
@@ -798,14 +810,29 @@ class Sessao:
         log(f"Diagnostico: {cdp.resumo_rede()}. Cliques: {cliques}. Botao Query: {ultimo_estado or 'nao verificado'}. Mensagem na tela: {cdp.avaliar(JS_MENSAGEM_TELA) or 'nenhuma'}. URL atual: {url_atual(cdp).split('?')[0]}; titulo: {cdp.avaliar('document.title')}.")
         return False
 
+    def _usar_reserva(self):
+        """A tela Scan Query nao montou (iMile mudou a tela em 02/12/2026): usa a autenticacao de outra chamada da API, ja logada."""
+        self.cdp.escutar(2)
+        achado = self.cdp.cabecalhos_api()
+        if not achado:
+            log("Reserva: nenhuma chamada autenticada da API do iMile observada.")
+            return False
+        headers, url = achado
+        self.cdp.avaliar("window.__hdrMap = " + json.dumps(headers))
+        log(f"Reserva: headers de autenticacao capturados de {url} ({', '.join(sorted(headers))}).")
+        return True
+
     def preparar(self):
         for tentativa in range(1, MAX_TENTATIVAS_CAPTURA + 1):
             self._instalar()
             verificar_regiao(self.abrir_tela())
+            self.cdp.escutar(1)
             if self._garantir_tela():
                 log("Capturando headers da consulta da tela...")
                 if self._capturar():
                     return
+            elif self._usar_reserva():
+                return
             log(f"AVISO: headers nao capturados. Tentativa {tentativa}/{MAX_TENTATIVAS_CAPTURA}; recarregando a tela...")
         raise Erro("Nao consegui capturar os headers de autenticacao (a consulta da tela nao chamou a API).")
 
