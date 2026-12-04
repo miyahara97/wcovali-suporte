@@ -3,7 +3,7 @@ import { esc } from './ui.js';
 import { iso, addDias, paraData, hoje } from './coleta.js';
 
 export const F = { ini: hoje(), fim: hoje(), preset: 'hoje', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() };
-const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
+const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
 const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', clientes: 'Cliente' };
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
@@ -14,6 +14,8 @@ export function intervalo(p) {
   if (p === 'ontem') return [addDias(h, -1), addDias(h, -1)];
   if (p === 'semana') return [seg, h];
   if (p === 'mes') return [h.slice(0, 8) + '01', h];
+  if (p === 'q1') return [h.slice(0, 8) + '01', h.slice(8) < '15' ? h : h.slice(0, 8) + '15'];
+  if (p === 'q2') { if (h.slice(8) >= '16') return [h.slice(0, 8) + '16', h]; const u = addDias(h.slice(0, 8) + '01', -1); return [u.slice(0, 8) + '16', u]; }   // antes do dia 16: 2ª quinzena do mês passado
   if (p === 'mespassado') { const u = addDias(h.slice(0, 8) + '01', -1); return [u.slice(0, 8) + '01', u]; }
   return [h, h];
 }
