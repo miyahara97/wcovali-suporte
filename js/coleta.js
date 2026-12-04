@@ -64,6 +64,9 @@ export async function carregaPeriodo(S, ini, fim) {
       if (!meses.has(m)) { try { meses.set(m, decodifica(await auth.decifra(`data/coleta-${m}.json`))); } catch (e) { meses.set(m, { dia: [], hora: [] }); } }
     }));
     for (const m of lista) { ds.dia.push(...meses.get(m).dia); ds.hora.push(...meses.get(m).hora); }
+    /* bipe automático do iMile ("System") não é motorista: vai para o motorista da rota do seller */
+    const rota = new Map(((S && S.sellers && S.sellers.rows) || []).filter(r => r[9]).map(r => [String(r[0]), /^WCL\s*-/i.test(r[9]) ? r[9] : 'WCL - ' + r[9]]));
+    for (const r of ds.dia) if (/^system$/i.test(String(r.o || '').trim()) && rota.has(r.s)) r.o = rota.get(r.s);
   }
   ds.dia = ds.dia.filter(r => r.d >= de && r.d <= fim); ds.hora = ds.hora.filter(r => r.d >= de && r.d <= fim);
   /* índice dia -> seller -> pacotes (usado pela previsão) */
