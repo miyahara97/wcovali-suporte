@@ -1,0 +1,51 @@
+# Acoes do site no iMile (atribuir, trocar motorista, desatribuir, editar base de roteirizacao).
+# O site dispara este workflow com o token GitHub do administrador; login do iMile fica nos segredos.
+# Desatribuicao automatica as 23h: so roda com a variavel do repositorio DESATRIBUIR_AUTO = sim.
+name: Acoes iMile
+
+on:
+  workflow_dispatch:
+    inputs:
+      pedido:
+        description: 'JSON do pedido, ex.: {"acao":"desatribuir"}'
+        required: true
+  schedule:
+    - cron: "0 2 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: acoes
+  cancel-in-progress: false
+
+jobs:
+  acao:
+    if: github.event_name != 'schedule' || vars.DESATRIBUIR_AUTO == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requisitos-nuvem.txt
+      - run: pip install -r tools/requisitos-nuvem.txt
+      - name: Executar pedido
+        env:
+          IMILE_LOGIN: ${{ secrets.IMILE_LOGIN }}
+          IMILE_SENHA: ${{ secrets.IMILE_SENHA }}
+          WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}
+          PEDIDO: ${{ github.event.inputs.pedido || '{"acao":"desatribuir","por":"agendado 23h"}' }}
+          TZ: America/Sao_Paulo
+        run: python tools/acoes_imile.py
+      - name: Guardar base de roteirizacao
+        if: always()
+        run: |
+          git diff --quiet -- data/roteirizacao.json && exit 0
+          git config user.name "robo-acoes"
+          git config user.email "robo-acoes@users.noreply.github.com"
+          git add data/roteirizacao.json
+          git commit -q -m "Base de roteirizacao atualizada pelo site"
+          git pull -q --rebase && git push -q

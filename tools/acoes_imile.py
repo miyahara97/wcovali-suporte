@@ -1,0 +1,266 @@
+"""Executor das acoes do site no iMile (GitHub Actions). Porte da extensao IMILE & WCOVALI.
+
+Pedido (JSON em PEDIDO, vindo do botao do site ou do agendamento):
+  {"acao": "atribuir", "overrides": {chave: motorista}}       forecast do dia -> assignNew por motorista
+  {"acao": "trocar", "chaves": [chave...], "motorista": nome}   pacotes ja atribuidos dos sellers -> novo motorista
+  {"acao": "desatribuir"}                                       tudo em Pickup In-Transit dos ultimos 21 dias
+  {"acao": "base", "set": [seller...], "del": [chave...]}       edita a base de roteirizacao (sem iMile)
+Resultado: tabela no resumo do run (GITHUB_STEP_SUMMARY) e codigo de saida 1 se algo falhou.
+"""
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coleta_io  # noqa: E402
+import forecast_calc as fcalc  # noqa: E402
+
+API = "https://ds.imile.com/lm/express/ops/v1/lm/pickup/"
+URL_MOTORISTA = "https://ds.imile.com/hrms/user/associate/list"
+STATION = "DS FM WCL"
+MOTIVO = "Troca de Motorista"
+LOTE_ATRIBUIR, LOTE_CANCELAR, DIAS_TRANSITO = 5000, 200, 21
+
+# mesma chamada da extensao: token e hub vem dos cookies da sessao logada
+JS_API = """(async (url, corpo, recurso) => {
+  const ck = n => { const m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
+  let uc = ''; try { uc = JSON.parse(ck('UserInfo')).userCode || ''; } catch (e) {}
+  const h = { accept: 'application/json, text/plain, */*', 'content-type': 'application/json', authorization: 'Bearer ' + ck('IMILE_ACCESS_TOKEN'),
+    'front-sec': JSON.stringify({ orgId: 10, entId: 10, userCode: uc, moduleId: 10007, client: 'pc' }), hubcode: ck('currentOcCode'),
+    lang: ck('LANG') || 'en_US', 'resource-code': recurso, 'sys-name': 'DS', 'sys-portal': 'DS', timezone: ck('TIMEZONE') || '-3', 'x-page-path': location.href };
+  try { const r = await fetch(url, { method: 'POST', credentials: 'include', headers: h, body: JSON.stringify(corpo) });
+    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+    return { status: r.status, json: j, txt: j ? null : t.slice(0, 300), hub: h.hubcode };
+  } catch (e) { return { status: 0, txt: String(e) }; }
+})(%s, %s, %s)"""
+
+resultados = []
+
+
+def registra(item, motorista, status, detalhe):
+    resultados.append((item, motorista, status, detalhe))
+    print(f"[{status}] {item} | {motorista} | {detalhe}", flush=True)
+
+
+class IMile:
+    def __init__(self):
+        import exportar_coleta_nuvem as ex
+        if not ex.IMILE_LOGIN or not ex.IMILE_SENHA:
+            raise RuntimeError("Defina os segredos IMILE_LOGIN e IMILE_SENHA.")
+        ex.garantir_chrome()
+        self.ex = ex
+        self.sessao = ex.Sessao(ex.conectar_aba())
+        ex.verificar_regiao(self.sessao.abrir_tela())   # login + confere que o hub e o DS FM WCL
+        self.hub = None
+
+    def chamar(self, url, corpo, recurso="LMOrderManage"):
+        expr = JS_API % (json.dumps(url), json.dumps(corpo), json.dumps(recurso))
+        for tentativa in range(8):
+            r = self.sessao.cdp.avaliar(expr, aguardar_promise=True, timeout=120) or {}
+            self.hub = self.hub or r.get("hub")
+            j = r.get("json") or {}
+            if r.get("status") == 200 and j.get("status") == "success":
+                return j.get("resultObject")
+            msg = str(j.get("message") or r.get("txt") or f"HTTP {r.get('status')}")
+            ocupado = r.get("status") in (0, 408, 425, 429) or (r.get("status") or 0) >= 500 or any(p in msg.lower() for p in ("busy", "too many", "frequent", "timeout", "try again"))
+            if not ocupado:
+                raise RuntimeError(msg)
+            time.sleep(min(2 ** tentativa, 15))
+        raise RuntimeError(f"iMile ocupado: {msg}")
+
+    def motorista(self, nome):
+        """Nome exato do iMile (como a extensao): primeiro pelo nome inteiro, depois pelo primeiro nome."""
+        alvo, vistos = fcalc.norm(nome), {}
+        for chave in (nome.strip(), (fcalc.norm(nome).split(" - ", 1)[-1].split() or [""])[0]):
+            for m in self.chamar(URL_MOTORISTA, {"ocCodeList": [self.hub], "keyword": chave, "isDriver": 1}) or []:
+                if m and m.get("userCode"):
+                    vistos[m["userCode"]] = m
+            exato = [m for m in vistos.values() if fcalc.norm(m.get("userName")) == alvo]
+            if exato:
+                return exato[0]
+        raise RuntimeError(f'Motorista "{nome}" nao existe no iMile (DS FM WCL) com esse nome exato. Ajuste na base de roteirizacao.')
+
+    def atribuir(self, pacotes, m):
+        fim = datetime.now().strftime("%Y-%m-%d 23:59:59")
+        self.chamar(API + "assignNew", {
+            "operateType": "byQuery",
+            "lmPickUpQueryDTO": {"queryType": "order", "numberSearchType": "waybillNo", "numbers": pacotes, "startDate": "2000-01-01 00:00:00",
+                                 "endDate": fim, "routeCode": "", "dateSearchType": "createDate", "consignorZipCodes": [], "type": 1},
+            "pickupCode": m["userCode"], "pickupName": m["userName"], "stationCode": self.hub, "stationName": STATION})
+
+    def em_transito(self, waybills=None):
+        """{waybill: (id, motorista, codigo)} em Pickup In-Transit (lista inteira dos ultimos 21 dias quando waybills=None)."""
+        ini = (datetime.now() - timedelta(days=DIAS_TRANSITO if waybills is None else 31)).strftime("%Y-%m-%d 00:00:00")
+        fim = datetime.now().strftime("%Y-%m-%d 23:59:59")
+        grupos = [None] if waybills is None else [waybills[i:i + 100] for i in range(0, len(waybills), 100)]
+        mapa = {}
+        for numeros in grupos:
+            pag = 1
+            while True:
+                ro = self.chamar(API + "listPickingUp", {"currentPage": pag, "showCount": 1000 if numeros is None else 100, "numberSearchType": "waybillNo",
+                                                          "numbers": numeros or [], "startDate": ini, "endDate": fim, "dateSearchType": "createDate",
+                                                          "queryType": "waybillNo", "consignorZipCodes": []}) or {}
+                for r in ro.get("results") or []:
+                    if r and r.get("waybillNo"):
+                        mapa[str(r["waybillNo"])] = (r.get("id"), r.get("driverName") or "", r.get("driverCode") or "")
+                p = ro.get("pagination") or {}
+                if pag * (p.get("showCount") or 100) >= (p.get("totalResult") or 0):
+                    break
+                pag += 1
+        return mapa
+
+    def cancelar(self, ids):
+        falhas = {}
+        for i in range(0, len(ids), LOTE_CANCELAR):
+            lote = ids[i:i + LOTE_CANCELAR]
+            try:
+                self.chamar(API + "cancelAssignmentNew", {"operateType": "bySelected", "recordIds": lote, "cancelReason": MOTIVO})
+            except RuntimeError:
+                for x in lote:   # lote recusado: tenta um a um para isolar o problema
+                    try:
+                        self.chamar(API + "cancelAssignmentNew", {"operateType": "bySelected", "recordIds": [x], "cancelReason": MOTIVO})
+                    except RuntimeError as exc:
+                        falhas[x] = str(exc)
+        return falhas
+
+
+def agrupa(fc):
+    por = {}
+    for s in fc["sellers"]:
+        if s["pacotes"]:
+            por.setdefault(s["motorista"], []).extend(s["pacotes"])
+    return por
+
+
+def acao_atribuir(p, raw):
+    base = fcalc.ler_base(raw)
+    fc = fcalc.calcular(base, p.get("overrides") or {})
+    if fc["hoje"] != fc["ultimaData"]:
+        raise RuntimeError(f"A COLETA GERAL nao tem dados de hoje (ultima data {fc['ultimaData']}). Nada foi atribuido.")
+    validos = set(fc["motoristas"])
+    sem = [s["vendedor"] for s in fc["sellers"] if s["pacotes"] and s["motorista"] not in validos]
+    if sem:
+        raise RuntimeError(f"{len(sem)} seller(s) com pacotes sem motorista valido: {'; '.join(sem[:10])}. Nada foi atribuido.")
+    for w, vend in fc["semSeller"]:
+        registra(w, "-", "IGNORADO", f'VENDEDOR "{vend or "(vazio)"}" nao existe na aba GERAL.')
+    im = IMile()
+    por = agrupa(fc)
+    resolvidos, falhas = {}, []
+    for nome in por:
+        try:
+            resolvidos[nome] = im.motorista(nome)
+        except RuntimeError as exc:
+            falhas.append(str(exc))
+    if falhas:
+        raise RuntimeError("Nenhum pacote foi atribuido. Motoristas que nao validaram no iMile:\n" + "\n".join(falhas))
+    # sellers novos (e os que ganharam motorista no site) entram na base para os proximos dias
+    novos = [s for s in fc["sellers"] if s["novo"] or (s["chave"] in (p.get("overrides") or {}) and s["motorista"] != s["base"])]
+    if novos:
+        aplica_base(base, [{k: s[k] for k in ("id", "vendedor", "endereco", "bairro", "cidade", "cep", "motorista")} for s in novos], [])
+        fcalc.gravar_base(raw, base)
+        registra("Base de roteirizacao", "-", "SUCESSO", f"{len(novos)} seller(s) gravado(s) na base.")
+    for nome, pacs in por.items():
+        m = resolvidos[nome]
+        for i in range(0, len(pacs), LOTE_ATRIBUIR):
+            lote = pacs[i:i + LOTE_ATRIBUIR]
+            try:
+                im.atribuir(lote, m)
+                registra(f"{len(lote)} pacote(s)", m["userName"], "SUCESSO", "Atribuidos.")
+            except RuntimeError as exc:
+                registra(f"{len(lote)} pacote(s)", m["userName"], "ERRO", str(exc))
+
+
+def acao_trocar(p, raw):
+    fc = fcalc.calcular(fcalc.ler_base(raw))
+    chaves = set(p.get("chaves") or [])
+    pacotes = [w for s in fc["sellers"] if s["chave"] in chaves for w in s["pacotes"]]
+    if not pacotes:
+        raise RuntimeError("Nenhum pacote de hoje para os sellers escolhidos.")
+    im = IMile()
+    m = im.motorista(p["motorista"])
+    alvo = (fcalc.norm(m["userName"]), m["userCode"])
+    eh_dele = lambda r: fcalc.norm(r[1]) == alvo[0] or r[2] == alvo[1]
+    antes = im.em_transito(pacotes)
+    trocar = [w for w in pacotes if w in antes and not eh_dele(antes[w])]
+    falhas = im.cancelar([antes[w][0] for w in trocar]) if trocar else {}
+    ok = [w for w in trocar if antes[w][0] not in falhas]
+    erro = ""
+    if ok:
+        try:
+            im.atribuir(ok, m)
+        except RuntimeError as exc:
+            erro = str(exc)
+    depois = im.em_transito(pacotes)
+    confirmados = sum(1 for w in pacotes if w in depois and eh_dele(depois[w]))
+    sem_atrib = sum(1 for w in pacotes if w not in antes)
+    detalhe = f"{confirmados} de {len(pacotes) - sem_atrib} atribuido(s) confirmados com {m['userName']}; {sem_atrib} sem atribuicao (nao alterados)"
+    if falhas:
+        detalhe += f"; {len(falhas)} nao desatribuidos: {next(iter(falhas.values()))}"
+    if erro:
+        detalhe += f"; erro na atribuicao: {erro}"
+    registra(f"{len(chaves)} seller(s)", m["userName"], "SUCESSO" if confirmados == len(pacotes) - sem_atrib else "PARCIAL" if confirmados else "ERRO", detalhe)
+
+
+def acao_desatribuir(p, raw):
+    im = IMile()
+    antes = im.em_transito()
+    if not antes:
+        return registra("Pickup In-Transit", "-", "IGNORADO", f"Nada atribuido nos ultimos {DIAS_TRANSITO} dias.")
+    ids = [v[0] for v in antes.values()]
+    im.cancelar(ids)
+    resto = set(v[0] for v in im.em_transito().values()) & set(ids)
+    if resto:   # segunda passada para os que ficaram, como a extensao
+        im.cancelar(list(resto))
+        resto = set(v[0] for v in im.em_transito().values()) & set(ids)
+    registra(f"{len(ids)} pacote(s)", "-", "SUCESSO" if not resto else "PARCIAL", f"{len(ids) - len(resto)} desatribuido(s); {len(resto)} continuam atribuidos.")
+
+
+def aplica_base(base, novos, remover):
+    chave = lambda r: fcalc.chave_seller(r.get("id", ""), r["vendedor"])
+    por = {chave(r): r for r in base["sellers"]}
+    for c in remover:
+        por.pop(c, None)
+    for r in novos:
+        r = {k: fcalc.limpo(r.get(k)) for k in ("id", "vendedor", "endereco", "bairro", "cidade", "cep", "motorista")}
+        if not r["vendedor"]:
+            continue
+        if r["motorista"] and r["motorista"] not in base["motoristas"]:
+            raise RuntimeError(f'Motorista "{r["motorista"]}" nao esta na lista de motoristas WCL.')
+        por[chave(r)] = r
+    base["sellers"] = sorted(por.values(), key=lambda r: (r["motorista"], r["vendedor"]))
+
+
+def acao_base(p, raw):
+    base = fcalc.ler_base(raw)
+    if p.get("motoristas"):
+        base["motoristas"] = sorted({fcalc.limpo(m) for m in p["motoristas"] if fcalc.limpo(m)})
+    aplica_base(base, p.get("set") or [], p.get("del") or [])
+    fcalc.gravar_base(raw, base)
+    registra("Base de roteirizacao", "-", "SUCESSO", f"{len(p.get('set') or [])} alterado(s), {len(p.get('del') or [])} removido(s); {len(base['sellers'])} sellers na base.")
+
+
+ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base}
+
+
+def main():
+    p = json.loads(os.environ.get("PEDIDO") or "{}")
+    acao = ACOES.get(p.get("acao"))
+    if not acao:
+        sys.exit(f"Acao desconhecida: {p.get('acao')!r}")
+    try:
+        acao(p, coleta_io.chave_dados())
+    except Exception as exc:
+        registra(p["acao"], "-", "ERRO", str(exc))
+    resumo = os.environ.get("GITHUB_STEP_SUMMARY")
+    if resumo:
+        with open(resumo, "a", encoding="utf-8") as fh:
+            fh.write(f"### {p['acao']} ({p.get('por', 'agendado')})\n\n| Item | Motorista | Status | Detalhe |\n|---|---|---|---|\n")
+            fh.writelines(f"| {a} | {b} | {c} | {str(d).replace('|', '/').replace(chr(10), ' ')} |\n" for a, b, c, d in resultados)
+    return 1 if any(r[2] == "ERRO" for r in resultados) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

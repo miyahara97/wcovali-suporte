@@ -1,3 +1,4 @@
 tools/_privado/
 __pycache__/
 *.pyc
+data/forecast.json
