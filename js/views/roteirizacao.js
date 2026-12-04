@@ -4,7 +4,7 @@
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { norm, refoca, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, limpa, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
 
 const CAMPOS = ['id', 'vendedor', 'endereco', 'bairro', 'cidade', 'cep', 'motorista'];
 const chave = r => r.id ? 'ID:' + r.id : 'N:' + String(r.vendedor).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -53,7 +53,7 @@ export default ({ S }) => {
       : '<p class="vazio">Nenhuma alteração registrada ainda. As próximas trocas aparecem aqui com data e autor.</p>';
 
     el.innerHTML = `<div id="rz-run"></div>
-      ${grid(card('Base de roteirização', 'Clique no motorista para trocar: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base"><span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+      ${grid(card('Base de roteirização', 'Clique no motorista para trocar: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
           ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" id="rz-trs">Trocar motorista</button> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
           <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:96px"><col style="width:30%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de roteirização')),
         card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'))}

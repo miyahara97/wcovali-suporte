@@ -3,7 +3,7 @@
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { norm, refoca, esc, card, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, limpa, esc, card, botaoExcel, EXPORTA } from '../ui.js';
 import * as R from '../report.js';
 
 const OVK = 'wc_fc_overrides';
@@ -51,7 +51,7 @@ export default ({ S }) => {
       <div class="${bloqueio ? 'aviso' : 'demo'}" role="status"><b>${verde ? 'Planilha atualizada hoje' : 'Sem atualização de hoje'}</b> (${f.dataBR(fc.hoje)}) · forecast gerado ${new Date(fc.atualizado).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${bloqueio ? ` · <b class="ruim">${esc(bloqueio)}</b>` : ''} <button class="btn xl" id="fc-atu">Atualizar agora</button></div>
       <div id="fc-run"></div>
       ${card('Sellers do dia', 'Edite o motorista na linha · 📋 copia a rota do motorista da linha · 💬 copia e abre o WhatsApp dele (cole com Ctrl+V)', `<div class="fc-bar">
-          <input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller"><span class="mut">${f.n(linhas.length)} sellers</span>
+          <input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller">${busca ? limpa('fc-bs') : ''}<span class="mut">${f.n(linhas.length)} sellers</span>
           <span class="fc-sep" aria-hidden="true"></span>
           <button class="btn pri xl" id="fc-atr"${bloqueio ? ' disabled' : ''}>Atribuir ${f.n(k.pac)}</button>
           <span class="fc-sep" aria-hidden="true"></span>

@@ -7,6 +7,9 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 export const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /* devolve o foco ao campo redesenhado com o cursor no fim (sem isso o texto seguinte entra antes do que já foi digitado) */
 export const refoca = id => { const i = document.getElementById(id); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+/* botão "Limpar" de busca: esvazia o campo e redispara a busca */
+export const limpa = id => `<button type="button" class="btn xl" data-limpa="${id}" title="Limpar a busca">✕ Limpar</button>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-limpa]'); if (!b) return; const i = document.getElementById(b.dataset.limpa); if (i) { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); } });
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
 /* ---- ícones (um <path> por tela) ---- */

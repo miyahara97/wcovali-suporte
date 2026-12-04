@@ -4,7 +4,7 @@ import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
 import { telefone } from '../report.js';
-import { norm, refoca, esc, card, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, limpa, esc, card, botaoExcel, EXPORTA } from '../ui.js';
 
 const PLACA = /^[A-Z]{3}\d[A-Z0-9]\d{2}$/;
 const VEICULOS = ['Fiorino', 'VAN', 'VUC', 'HR', '3/4', 'TOCO', 'Truck', 'CARRETA'];   // a lista oficial vem do iMile na sincronização
@@ -37,7 +37,7 @@ export default ({ S }) => {
     el.innerHTML = `<div class="kpis k6">${kpi('Ativos no iMile', f.n(L.length))}${kpi('Motoristas', f.n(L.filter(m => m.funcao === 'motorista').length))}${kpi('Ajudantes', f.n(L.filter(m => m.funcao === 'ajudante').length))}${kpi('Com WhatsApp', f.n(L.filter(m => telefone(m).length >= 10).length))}${kpi('Cadastro incompleto', f.n(pend.length))}${kpi('Sincronizado', C.atualizado ? new Date(C.atualizado).toLocaleDateString('pt-BR') : '—')}</div>
       <div id="mt-run"></div>
       ${ed.size ? `<div class="aviso" role="status"><b>${ed.size} alteração(ões) não salvas</b>${[...ed.values()].some(x => Object.keys(x).some(k => k.startsWith('novo_'))) ? ' (inclui mudanças que vão para o iMile)' : ''}. <button class="btn pri xl" id="mt-salvar">Salvar</button> <button class="btn xl" id="mt-desf">Desfazer</button></div>` : ''}
-      ${card('Cadastro de motoristas', 'Sincroniza com o iMile às 12h e 20h. Nome, WhatsApp, veículo e CPF editados aqui são gravados no iMile; placa e função ficam no site.', `<div class="bsc" style="flex-wrap:wrap"><input id="mt-bs" class="inp" placeholder="Buscar nome, código ou placa…" value="${esc(busca)}" aria-label="Buscar motorista">
+      ${card('Cadastro de motoristas', 'Sincroniza com o iMile às 12h e 20h. Nome, WhatsApp, veículo e CPF editados aqui são gravados no iMile; placa e função ficam no site.', `<div class="bsc" style="flex-wrap:wrap"><input id="mt-bs" class="inp" placeholder="Buscar nome, código ou placa…" value="${esc(busca)}" aria-label="Buscar motorista">${busca ? limpa('mt-bs') : ''}
           <label class="mut"><input type="checkbox" id="mt-pend"${soPend ? ' checked' : ''}> Só incompletos (${pend.length})</label><button class="btn" id="mt-sync">Sincronizar com iMile</button></div>
         <div class="tw tw-b" id="mt-tab"><table><thead><tr><th>Nome (iMile)</th><th>CPF</th><th>WhatsApp</th><th>Função</th><th>Placa</th><th>Veículo</th><th>Situação</th></tr></thead><tbody>${lista.map(tr).join('') || `<tr><td colspan="7" class="vazio">${C.motoristas.length ? 'Nada encontrado.' : 'Clique em "Sincronizar com iMile" para trazer os motoristas.'}</td></tr>`}</tbody></table></div>
         <datalist id="mt-vei">${(C.veiculos?.length ? C.veiculos : VEICULOS).map(v => `<option value="${v}">`).join('')}</datalist>`, 'g12', botaoExcel('mt-xl', 'Cadastro de motoristas'))}`;
