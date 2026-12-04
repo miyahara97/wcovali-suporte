@@ -240,6 +240,15 @@ def garantir_chrome():
     raise Erro(f"Chrome nao respondeu na porta {CHROME_DEBUG_PORT} (perfil {CHROME_PROFILE_PATH}).")
 
 
+HEADERS_SCAN_QUERY = {   # reserva: finge vir da tela Scan Query (Pickup)
+    "resource-code": "ScanQuery",
+    "path": "/DSOperation/ScanManagement/ScanQuery?listType=Pickup",
+    "X-Page-Path": "https://ds.imile.com/#/DSOperation/ScanManagement/ScanQuery?listType=Pickup",
+    "sys-name": "DS", "sys-portal": "DS", "lang": "en_US", "timeZone": "-3",
+}
+REMOVER_RESERVA = {"priority", "accept-language", "user-agent"}
+
+
 class CDP:
     def __init__(self, url_ws):
         self._url = url_ws
@@ -383,21 +392,33 @@ class CDP:
         urls = "; ".join(self.urls_imile[-8:]) or "nenhuma"
         return f"{self.requisicoes} requisicoes de rede ({eventos}). URLs imile: {urls}"
 
+    @staticmethod
+    def _mesclar(extra, principal):
+        """Um valor por nome (sem diferenciar maiuscula): fetch juntaria nomes repetidos com virgula e invalidaria o token."""
+        saida = {}
+        for k, v in list(extra.items()) + list(principal.items()):   # principal (requestWillBeSent) vence
+            if k.startswith(":") or k.lower() in HEADERS_IGNORADOS:
+                continue
+            for antigo in [a for a in saida if a.lower() == k.lower()]:
+                del saida[antigo]
+            saida[k] = v
+        return saida
+
     def cabecalhos_api(self):
         """Reserva quando a tela Scan Query nao monta: headers de autenticacao de qualquer chamada da API do iMile."""
         g = getattr(self, "api_geral", None)
         if not g:
             return None
-        bruto = {**self.extras.get(g[0], {}), **g[1]}
-        return {k: v for k, v in bruto.items() if not k.startswith(":") and k.lower() not in HEADERS_IGNORADOS}, g[2]
+        limpo = {k: v for k, v in self._mesclar(self.extras.get(g[0], {}), g[1]).items()
+                 if not (k.lower().startswith(("sec-ch-ua", "sec-fetch-")) or k.lower() in REMOVER_RESERVA)}
+        return self._mesclar(limpo, HEADERS_SCAN_QUERY), g[2]
 
     def cabecalhos_query(self):
         """None: a tela ainda nao chamou a API. (headers, url): primeira chamada (headers pode vir vazio se so ha cookies)."""
         for id_req, info in self.rede.items():
             if "headers" not in info:
                 continue
-            bruto = {**self.extras.get(id_req, {}), **info["headers"]}
-            limpo = {k: v for k, v in bruto.items() if not k.startswith(":") and k.lower() not in HEADERS_IGNORADOS}
+            limpo = self._mesclar(self.extras.get(id_req, {}), info["headers"])
             if limpo or time.monotonic() - info["em"] >= ESPERA_EXTRA_SEG:
                 return limpo, info.get("url", "")
         return None
@@ -519,7 +540,7 @@ JS_FORA_DO_LOGIN = "!location.href.includes(%s)" % json.dumps(LOGIN_MARCADOR)
 JS_EXISTE_USUARIO = "!!" + js_xpath(XPATH_USUARIO)
 
 
-MENU_CSS = ".ant-menu, aside, nav, header, [class*='sider' i]"
+MENU_CSS = ".ant-menu, aside, nav, header, [class*='sider' i], .ImileSMN-Menu3-root"
 
 
 def js_clicar(xpath, fora_do_menu=False):
@@ -535,6 +556,10 @@ def js_clicar(xpath, fora_do_menu=False):
         if (e.disabled || (b && b.disabled)) continue;
         e.click();
         return true;
+    }
+    if (__FORA__) {
+        const n = document.querySelector('.scene-filter-query.ImileActionButton-root, .scene-filter-query');
+        if (n && n.getClientRects().length && !n.disabled && !n.classList.contains('disabled')) { n.click(); return true; }
     }
     return false;
 })()""".replace("__XPATH__", json.dumps(xpath, ensure_ascii=False)).replace("__FORA__", json.dumps(fora_do_menu)).replace("__MENU__", json.dumps(MENU_CSS))
@@ -602,6 +627,10 @@ def js_estado(xpath, fora_do_menu=False):
         const b = e.closest('button');
         if (!(e.disabled || (b && b.disabled))) return 'habilitado';
     }
+    if (__FORA__) {
+        const n = document.querySelector('.scene-filter-query');
+        if (n && n.getClientRects().length) return (n.disabled || n.classList.contains('disabled')) ? 'desabilitado' : 'habilitado';
+    }
     return achou ? 'desabilitado' : 'ausente';
 })()""".replace("__XPATH__", json.dumps(xpath, ensure_ascii=False)).replace("__FORA__", json.dumps(fora_do_menu)).replace("__MENU__", json.dumps(MENU_CSS))
 
@@ -609,6 +638,8 @@ def js_estado(xpath, fora_do_menu=False):
 JS_ESTADO_QUERY = js_estado(xpath_por_texto(TEXTOS_BOTAO_QUERY, True), True)
 
 JS_TELA_SCAN = """(() => {
+    const nova = document.querySelector('.scene-filter-query');   // tela Imile* (04/12/2026)
+    if (document.title === 'DS - Scan query' && nova && nova.getClientRects().length) return true;
     const r = document.evaluate(%s, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     let botao = null;
     for (let i = 0; i < r.snapshotLength; i++) {
@@ -616,7 +647,7 @@ JS_TELA_SCAN = """(() => {
         if (e.getClientRects().length && !e.closest(%s)) { botao = e; break; }
     }
     if (!botao) return false;
-    const area = botao.closest('form, .ant-form, [class*="search" i], [class*="filter" i], .ant-card, .ant-pro-card') || botao.parentElement;
+    const area = botao.parentElement.closest('form, .ant-form, [class*="search" i], [class*="filter" i], .ant-card, .ant-pro-card') || botao.parentElement;
     const base = (area && area.parentElement) || area || document;
     return [...base.querySelectorAll('input:not([type=hidden]), .ant-select, .ant-picker')].some(x => x.getClientRects().length > 0);
 })()""" % (json.dumps(xpath_por_texto(TEXTOS_BOTAO_QUERY, True), ensure_ascii=False), json.dumps(MENU_CSS))
@@ -631,7 +662,7 @@ JS_ROTEAR_HASH = """(() => {
 })()""" % json.dumps(SCAN_QUERY_URL[SCAN_QUERY_URL.index("#"):])
 
 JS_ITENS_MENU = """(() => {
-    const itens = [...document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a')]
+    const itens = [...document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a, .ImileSMN-Menu3-root')]
         .filter(e => e.getClientRects().length).map(e => (e.innerText || '').trim().replace(/\\s+/g, ' ')).filter(Boolean);
     return JSON.stringify([...new Set(itens)].slice(0, 25));
 })()"""
@@ -640,7 +671,7 @@ JS_ITENS_MENU = """(() => {
 def js_clicar_menu(padrao):
     return """(() => {
     const re = new RegExp(%s, 'i');
-    for (const e of document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a')) {
+    for (const e of document.querySelectorAll('.ant-menu-item, .ant-menu-submenu-title, [role="menuitem"], aside a, nav a, .ImileSMN-Menu3-root')) {
         const t = (e.innerText || '').trim().replace(/\\s+/g, ' ');
         if (e.getClientRects().length && t && re.test(t)) { e.click(); return t; }
     }
@@ -898,7 +929,7 @@ def _interpretar(resposta):
         raise ApiTransitoria(f"resposta da API inesperada: {corpo[:200]!r}")
     if dados.get("status") != "success":
         codigo = str(dados.get("resultCode", ""))
-        if codigo == "00002":  # token expirado -> renovar sessao
+        if codigo in ("00002", "00018"):  # token expirado/invalido -> renovar sessao
             raise ApiAutenticacao(f"token expirado (resultCode {codigo})")
         if codigo == RESULT_CODE_SISTEMA_OCUPADO:
             raise ApiTransitoria(f"sistema ocupado (resultCode {codigo})")
