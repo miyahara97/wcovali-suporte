@@ -34,5 +34,6 @@ setTimeout(async () => {
     if (e) { novo[u] = e; if (ant[u] && ant[u] !== e) mudou = true; }
   }
   localStorage.setItem('wc_etags', JSON.stringify({ ...ant, ...novo }));
-  if (mudou && Date.now() - (+sessionStorage.getItem('wc_recarga') || 0) > 60000) { sessionStorage.setItem('wc_recarga', Date.now()); location.reload(); }
+  const assina = JSON.stringify(novo);   // recarrega de novo só se a versão vista mudou (publicação pega no meio); nunca em loop pela mesma
+  if (mudou && sessionStorage.getItem('wc_recarga') !== assina) { sessionStorage.setItem('wc_recarga', assina); location.reload(); }
 }, 5000);
