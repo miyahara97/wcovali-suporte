@@ -229,3 +229,10 @@ select.inp option{background:var(--card);color:var(--tx)}
 .cmp-f{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 /* tabelas longas: 15 primeiras linhas, o resto com "Mostrar todos" */
 .tw:not(.aberto) tr.extra{display:none}.btn.mais{margin:10px auto 0;display:flex}
+
+/* Forecast: barra de ações numa linha só e tabela sem rolagem horizontal */
+.fc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.fc-bar .inp{min-height:34px;padding:6px 10px;width:auto;flex:1 1 220px;max-width:340px}.fc-bar #fc-novo{flex:1 1 200px;max-width:260px}
+.fc-sep{width:1px;height:24px;background:var(--line);margin:0 2px}
+.fc-t{overflow-x:hidden}.fc-t table{table-layout:fixed;width:100%;font-size:.8rem}.fc-t th,.fc-t td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle;padding:7px 8px}
+.fc-t td small{display:block;margin-top:2px}.fc-t .inp{min-height:32px;padding:5px 8px;font-size:.76rem;text-overflow:ellipsis}.fc-t .btn.xl{padding:4px 8px}
+@media (max-width:760px){.fc-t col:nth-child(3){width:0}.fc-t td:nth-child(3),.fc-t th:nth-child(3){display:none}}

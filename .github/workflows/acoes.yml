@@ -1,6 +1,6 @@
 # Acoes do site no iMile (atribuir, trocar motorista, desatribuir, editar base de roteirizacao).
 # O site dispara este workflow com o token GitHub do administrador; login do iMile fica nos segredos.
-# Agendado: motoristas sincronizados com o iMile as 12h e 20h; desatribuicao as 23h so com a variavel DESATRIBUIR_AUTO = sim.
+# Agendado (horario de Brasilia): motoristas sincronizados as 12h e 20h; desatribuicao as 23h de segunda a sabado.
 name: Acoes iMile
 
 on:
@@ -10,7 +10,7 @@ on:
         description: 'JSON do pedido, ex.: {"acao":"desatribuir"}'
         required: true
   schedule:
-    - cron: "0 2 * * *"      # 23h: desatribuicao
+    - cron: "0 2 * * 0,2-6"  # 23h seg-sab (02h UTC do dia seguinte: ter-dom)
     - cron: "0 15,23 * * *"  # 12h e 20h: sincroniza motoristas
 
 permissions:
@@ -22,7 +22,6 @@ concurrency:
 
 jobs:
   acao:
-    if: github.event.schedule != '0 2 * * *' || vars.DESATRIBUIR_AUTO == 'sim'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -38,7 +37,7 @@ jobs:
           IMILE_LOGIN: ${{ secrets.IMILE_LOGIN }}
           IMILE_SENHA: ${{ secrets.IMILE_SENHA }}
           WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}
-          PEDIDO: ${{ github.event.inputs.pedido || (github.event.schedule == '0 2 * * *' && '{"acao":"desatribuir","por":"agendado 23h"}') || '{"acao":"motoristas","por":"agendado 12h/20h"}' }}
+          PEDIDO: ${{ github.event.inputs.pedido || (github.event.schedule == '0 2 * * 0,2-6' && '{"acao":"desatribuir","por":"agendado 23h"}') || '{"acao":"motoristas","por":"agendado 12h/20h"}' }}
           TZ: America/Sao_Paulo
         run: python tools/acoes_imile.py
       - name: Guardar base de roteirizacao
