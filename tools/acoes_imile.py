@@ -6,7 +6,8 @@ Pedido (JSON em PEDIDO, vindo do botao do site ou do agendamento):
   {"acao": "desatribuir"}                                       tudo em Pickup In-Transit dos ultimos 21 dias
   {"acao": "base", "set": [seller...], "del": [chave...]}       edita a base de roteirizacao (sem iMile)
   {"acao": "motoristas"}                                        puxa nome, codigo, telefone e CPF do Driver management
-  {"acao": "cadastro", "set": [{codigo, funcao, placa, veiculo, telefone}]}   dados locais do cadastro (sem iMile)
+  {"acao": "cadastro", "set": [{codigo, funcao, placa, veiculo, telefone, novo_nome?, novo_telefone?, novo_veiculo?, novo_cpf?}]}
+      dados do site; os campos novo_* tambem sao gravados no iMile (saveOrUpdate)
 Resultado: tabela no resumo do run (GITHUB_STEP_SUMMARY) e codigo de saida 1 se algo falhou.
 """
 import json
@@ -25,6 +26,8 @@ API = "https://ds.imile.com/lm/express/ops/v1/lm/pickup/"
 URL_MOTORISTA = "https://ds.imile.com/hrms/user/associate/list"
 URL_DRIVERS = "https://ds.imile.com/lm/express/base/v1/biz/driver/page"
 URL_DRIVER = "https://ds.imile.com/lm/express/base/v1/biz/driver/detail?id="
+URL_SALVAR_DRIVER = "https://ds.imile.com/lm/express/base/v1/biz/driver/saveOrUpdate"
+URL_VEICULOS = "https://ds.imile.com/lm/express/base/v1/api/vehicleMode/vehicleModeList?countryCode=BRA"
 CADASTRO = Path(__file__).resolve().parent.parent / "data" / "motoristas.json"
 STATION = "DS FM WCL"
 MOTIVO = "Troca de Motorista"
@@ -282,6 +285,7 @@ def acao_motoristas(p, raw):
             break
         pag += 1
     cad = ler_cadastro(raw)
+    cad["veiculos"] = sorted({fcalc.limpo(v.get("vehicleModel")) for v in im.chamar(URL_VEICULOS, None, "DriverManageCenter") or [] if v.get("vehicleModel")})
     por = {m["codigo"]: m for m in cad["motoristas"]}
     vistos = set()
     for d in lista:
@@ -293,6 +297,8 @@ def acao_motoristas(p, raw):
         m = por.setdefault(cod, {"codigo": cod, "funcao": "ajudante" if "(AJ)" in str(d.get("driverName")).upper() else "motorista", "placa": "", "veiculo": "", "telefone": ""})
         m.update(nome=fcalc.limpo(det.get("driverName") or d.get("driverName")), telefone_imile=tel,
                  cpf=mascara_cpf(((det.get("certificates") or {}).get("ID_CARD") or {}).get("number")), veiculo_imile=fcalc.limpo(det.get("vehicleModel")), ativo=True)
+        if m["funcao"] == "motorista" and not m.get("veiculo"):
+            m["veiculo"] = m["veiculo_imile"]
         vistos.add(cod)
     for cod, m in por.items():
         if cod not in vistos:
@@ -303,11 +309,96 @@ def acao_motoristas(p, raw):
     registra(f"{len(vistos)} motorista(s)", "-", "SUCESSO", f"Sincronizado com o iMile; {len(por) - len(vistos)} inativo(s); {sem_tel} sem telefone completo.")
 
 
+def corpo_edicao(d, gestao):
+    """Porte de montarCorpoEdicao da extensao: o saveOrUpdate exige o cadastro inteiro, nao so o campo alterado."""
+    v = lambda x: "" if x is None else x
+    b = {"vehicleModel": v(d.get("vehicleModel")), "driverType": d.get("driverType"), "driverName": d.get("driverName"), "functionals": d.get("functionals"),
+         "postId": v(d.get("postId")), "employmentType": d.get("employmentType"), "phoneAreaCode": v(d.get("phoneAreaCode")) or "+55",
+         "_driverPhone": d.get("driverPhone"), "hubCode": d.get("hubCode"), "managementType": gestao}
+    for k in ("driverProvinceCode", "driverCityCode", "driverProvince", "driverCity", "driverLicenseCityCode", "driverLicenseCity",
+              "driverLicenseProvinceCode", "driverLicenseProvince", "driverAddress", "birthDate"):
+        b[k] = v(d.get(k))
+    bi, ti = d.get("bankInfo") or {}, d.get("taxInfo") or {}
+    b.update(bankCode=v(bi.get("bankCode")), branchNumber=v(bi.get("branchNumber")),
+             bankAccounts=f'{v(bi.get("bankAccount"))}-{v(bi.get("bankAccountCheckDigit"))}' if bi.get("bankAccount") or bi.get("bankAccountCheckDigit") else "-",
+             accountName=v(bi.get("accountName")), bankName=v(bi.get("bankName")), bankBranch=v(bi.get("bankBranch")), accountNames=v(bi.get("accountNames")),
+             accountNumber=v(bi.get("accountNumber")), swiftCode=v(bi.get("swiftCode")), taxType=ti.get("taxType"), gstRegistered=ti.get("gstRegistered"),
+             abnName=v(ti.get("abnName")), abnNumber=v(ti.get("abnNumber")), vendorName=d.get("vendorName"), vendorCode=d.get("vendorCode"),
+             vendorOrgId=v(d.get("vendorOrgId")), dtlUserCode=v(d.get("dtlUserCode")), deviceIds=d.get("deviceIds"),
+             otpVerificationMode=v(d.get("otpVerificationMode")), faceInfoDTO=d.get("faceInfo"))
+    dados, certs = {}, {}
+    for t, c in (d.get("certificates") or {}).items():
+        c = c or {}
+        for k in ("type", "number", "imageUrl1", "imageFileKey1", "imageUrl2", "imageFileKey2"):
+            b[f"{t}-{k}"] = c.get(k)
+        b[f"{t}-effectiveTime"], b[f"{t}-expirationTime"] = c.get("effectiveTime"), c.get("expirationTime")
+        img = lambda url, chave: [{"url": url, "httpUrl": url, "urlPath": chave}] if url else []
+        dados[t] = {"label": c.get("typeDesc"), "type": c.get("type"), "number": c.get("number"), "effectiveTime": v(c.get("effectiveTime")),
+                    "expirationTime": v(c.get("expirationTime")), "images": {"front": img(c.get("imageUrl1"), c.get("imageFileKey1")), "back": img(c.get("imageUrl2"), c.get("imageFileKey2"))}}
+        frente, verso = dados[t]["images"]["front"], dados[t]["images"]["back"]
+        certs[t] = {**dados[t], "imageUrl1": frente[0]["urlPath"] if frente else None, "imageFileKey1": frente[0]["urlPath"] if frente else None}
+        if verso:
+            certs[t].update(imageUrl2=verso[0]["urlPath"], imageFileKey2=verso[0]["urlPath"])
+    b.update(facePathList={}, certificateData=dados, certUpdateDate=str(int(time.time() * 1000)), hubName=d.get("hubName"),
+             postNameEn=v(d.get("postNameEn")) if d.get("postId") else "", postNameCn=v(d.get("postNameCn")) if d.get("postId") else "",
+             id=d.get("id"), driverCode=d.get("driverCode"), certificates=certs,
+             taxInfo={"taxPayingCountry": d.get("countryCode"), "taxType": v(ti.get("taxType")), "gstRegistered": v(ti.get("gstRegistered")), "abnName": v(ti.get("abnName")), "abnNumber": v(ti.get("abnNumber"))},
+             bankInfo={"bankCode": v(bi.get("bankCode")), "branchNumber": v(bi.get("branchNumber")), "bankAccount": v(bi.get("bankAccount")), "bankAccountCheckDigit": v(bi.get("bankAccountCheckDigit")), "accountName": v(bi.get("accountName"))})
+    return b
+
+
+def editar_imile(im, cod, novo):
+    """Grava no iMile nome, telefone, tipo de veiculo e CPF (o que vier preenchido) e confere relendo o cadastro."""
+    reg = next((d for st in ("ACTIVE", "DISABLED") for d in (im.chamar(URL_DRIVERS, {"currentPage": 1, "showCount": 20, "showSubOrganizationEmployee": 1, "isDtl": "",
+               "multiDriverCode": "", "vehicleModels": [], "driverCode": cod, "driverName": "", "functional": "", "vendorCode": "", "stationCode": im.hub, "status": st,
+               "deptCode": "", "postCode": "", "employeeTypeList": [], "auditStatus": "PASS", "auditType": ""}, "DriverManageCenter") or {}).get("results") or []
+               if str(d.get("driverCode")).upper() == cod), None)
+    if not reg:
+        raise RuntimeError("Driver code nao encontrado nesta station.")
+    d = im.chamar(URL_DRIVER + str(reg["id"]), None, "DriverManageCenter") or {}
+    b = corpo_edicao(d, reg.get("managementType"))
+    if novo.get("nome"):
+        b["driverName"] = novo["nome"]
+    if novo.get("telefone"):
+        b["driverPhone"] = novo["telefone"]
+    if novo.get("veiculo"):
+        b["vehicleModel"] = novo["veiculo"]
+    if novo.get("cpf"):
+        if "ID_CARD" not in b["certificateData"]:
+            raise RuntimeError("O cadastro nao tem documento RG/CPF para alterar.")
+        b["ID_CARD-number"] = b["certificateData"]["ID_CARD"]["number"] = b["certificates"]["ID_CARD"]["number"] = novo["cpf"]
+    im.chamar(URL_SALVAR_DRIVER, b, "DriverManageCenter")
+    d2 = im.chamar(URL_DRIVER + str(reg["id"]), None, "DriverManageCenter") or {}
+    erros = [c for c, ok in (("nome", not novo.get("nome") or fcalc.norm(d2.get("driverName")) == fcalc.norm(novo["nome"])),
+                             ("veiculo", not novo.get("veiculo") or fcalc.norm(d2.get("vehicleModel")) == fcalc.norm(novo["veiculo"]))) if not ok]
+    return d2, erros
+
+
 def acao_cadastro(p, raw):
     cad = ler_cadastro(raw)
     por = {m["codigo"]: m for m in cad["motoristas"]}
-    n = 0
+    n, im = 0, None
     for x in p.get("set") or []:
+        imile = {k: fcalc.limpo(x.get("novo_" + k)) for k in ("nome", "telefone", "veiculo", "cpf")}
+        imile = {k: (re.sub(r"\D", "", v) if k in ("telefone", "cpf") else v.upper() if k == "nome" else v) for k, v in imile.items() if v}
+        if imile:
+            if imile.get("telefone") and not re.fullmatch(r"\d{10,11}", imile["telefone"]):
+                raise RuntimeError(f"Telefone invalido: {imile['telefone']} (DDD + numero).")
+            if imile.get("veiculo") and cad.get("veiculos") and imile["veiculo"] not in cad["veiculos"]:
+                raise RuntimeError(f"Tipo de veiculo {imile['veiculo']} nao existe no iMile. Validos: {', '.join(cad['veiculos'])}.")
+            im = im or IMile()
+            cod = str(x.get("codigo", "")).upper()
+            try:
+                d2, erros = editar_imile(im, cod, imile)
+                m = por.get(cod)
+                if m:
+                    m.update(nome=fcalc.limpo(d2.get("driverName")) or m["nome"], veiculo_imile=fcalc.limpo(d2.get("vehicleModel")),
+                             telefone_imile=re.sub(r"[^\d*]", "", str(d2.get("driverPhone") or "")) or m.get("telefone_imile", ""),
+                             **({"cpf": mascara_cpf(imile["cpf"])} if imile.get("cpf") else {}))
+                registra(cod, imile.get("nome", "-"), "PARCIAL" if erros else "SUCESSO",
+                         f"iMile: {', '.join(imile)} gravado(s)" + (f"; conferencia divergiu em {', '.join(erros)}" if erros else ""))
+            except RuntimeError as exc:
+                registra(cod, "-", "ERRO", f"iMile: {exc}")
         m = por.get(str(x.get("codigo", "")).upper())
         if not m:
             continue
