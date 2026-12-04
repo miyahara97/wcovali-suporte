@@ -2,7 +2,7 @@
 import { esc } from './ui.js';
 import { iso, addDias, paraData, hoje } from './coleta.js';
 
-export const F = { ini: hoje(), fim: hoje(), preset: 'hoje', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() };
+export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() };
 const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
 const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', clientes: 'Cliente' };
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -21,10 +21,10 @@ export function intervalo(p) {
 }
 export const rotuloPeriodo = () => (F.preset === 'custom' ? '' : ROTULO[F.preset] + ' · ') + (F.ini === F.fim ? br(F.ini) : br(F.ini) + ' – ' + br(F.fim));
 
-/* ---- estado: algum filtro fora do padrão? o botão "Limpar filtros" aparece e volta tudo ao padrão (período = hoje) ---- */
-export const filtrado = campos => campos.some(k => k === 'periodo' ? F.preset !== 'hoje' : F[k].size > 0);
+/* ---- estado: algum filtro fora do padrão? o botão "Limpar filtros" aparece e volta tudo ao padrão (período = esta semana) ---- */
+export const filtrado = campos => campos.some(k => k === 'periodo' ? F.preset !== 'semana' : F[k].size > 0);
 export function limpaFiltros(campos) {
-  for (const k of campos) { if (k === 'periodo') { F.preset = 'hoje'; [F.ini, F.fim] = intervalo('hoje'); } else F[k].clear(); }
+  for (const k of campos) { if (k === 'periodo') { F.preset = 'semana'; [F.ini, F.fim] = intervalo('semana'); } else F[k].clear(); }
 }
 
 /* ---- HTML ---- */
