@@ -19,8 +19,9 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const fim = addDias(hoje(), -1), ds = await carregaPeriodo(S, addDias(fim, -2 * MAXN + 1), fim); if (!document.getElementById('res')) return; atualizado(ds);
-    // janela = metade do histórico disponível (máx. 30 dias), para as duas metades terem dados reais
-    const ini = [...ds.porDia.keys()].sort()[0] || fim, N = Math.max(1, Math.min(MAXN, Math.floor(((paraData(fim) - paraData(ini)) / 864e5 + 1) / 2)));
+    // janela = metade do histórico contínuo (máx. 30 dias), para as duas metades terem dados reais
+    let ini = fim; while (ds.porDia.has(addDias(ini, -1)) || ds.porDia.has(addDias(ini, -2))) ini = addDias(ini, ds.porDia.has(addDias(ini, -1)) ? -1 : -2);   // histórico contínuo (aceita 1 dia sem coleta, ex.: domingo)
+    const N = Math.max(1, Math.min(MAXN, Math.floor(((paraData(fim) - paraData(ini)) / 864e5 + 1) / 2)));
     const dias = Array.from({ length: N }, (_, i) => addDias(fim, i - N + 1)), ant = dias.map(d => addDias(d, -N));
     // acumula por seller num bloco de dias; dia a dia para o gráfico
     const bloco = ds2 => { const m = new Map(), porDia = []; for (const d of ds2) { let t = 0; for (const [s, q] of ds.porDia.get(d) || []) if (passa(s)) { m.set(s, (m.get(s) || 0) + q); t += q; } porDia.push(t); } return { m, porDia, tot: soma(porDia, x => x), ativos: porDia.filter(x => x > 0).length }; };
