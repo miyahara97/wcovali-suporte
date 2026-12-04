@@ -37,10 +37,10 @@ export default ({ S }) => {
     const q = norm(busca), lista = L.filter(r => !q || norm(CAMPOS.map(c => r[c]).join(' ')).includes(q));
     const vis = lista.slice(0, mostrar), todos = vis.length && vis.every(r => sel.has(chave(r)));
     const tr = r => { const k = chave(r), h = ultimo.get(r.vendedor);
-      return `<tr data-k="${esc(k)}" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
+      return `<tr data-k="${esc(k)}" tabindex="0" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
       <td><b>${esc(r.vendedor)}</b><small class="mut">${esc(r.id)}</small>${r.intel ? '<small class="ri">Roteirização inteligente</small>' : ''}</td>
       <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td>
-      <td><button class="mt" data-mot title="Trocar motorista">${esc(r.motorista) || '<i>sem motorista</i>'}</button>${h ? `<small class="mut">${esc(h.por)} · ${quando(h.em)}</small>` : ''}</td></tr>`; };
+      <td><span class="mt">${esc(r.motorista) || '<i>sem motorista</i>'}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>${h ? `<small class="mut">${esc(h.por)} · ${quando(h.em)}</small>` : ''}</td></tr>`; };
 
     // painel estratégico do histórico
     const H = B.hist, d30 = new Date(Date.now() - 30 * 864e5).toISOString(), h30 = H.filter(h => h.em >= d30);
@@ -53,8 +53,8 @@ export default ({ S }) => {
       : '<p class="vazio">Nenhuma alteração registrada ainda. As próximas trocas aparecem aqui com data e autor.</p>';
 
     el.innerHTML = `<div id="rz-run"></div>
-      ${grid(card('Base de roteirização', 'Clique no motorista para trocar: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
-          ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" id="rz-trs">Trocar motorista</button> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
+      ${grid(card('Base de roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+          ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <span class="mut">clique numa linha marcada para trocar todos</span> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
           <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:30%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de roteirização')),
         card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'))}
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
@@ -95,9 +95,9 @@ export default ({ S }) => {
       if (e.target.id === 'rz-mais') { mostrar += 400; return pinta(); }
       const tr = e.target.closest('tr[data-k]'); if (!tr) return;
       if ('ck' in e.target.dataset) { sel.has(tr.dataset.k) ? sel.delete(tr.dataset.k) : sel.add(tr.dataset.k); return pinta(); }
-      if (e.target.closest('[data-mot]')) abre([tr.dataset.k]);
+      abre(sel.has(tr.dataset.k) && sel.size > 1 ? [...sel] : [tr.dataset.k]);
     };
-    if ($('rz-trs')) $('rz-trs').onclick = () => abre([...sel]);
+    $('rz-tab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr[data-k]')) e.target.click(); };
     if ($('rz-lp')) $('rz-lp').onclick = () => { sel.clear(); pinta(); };
     if ($('rz-rm')) $('rz-rm').onclick = () => {
       if (!confirm(`Remover ${sel.size} seller(s) da base?`)) return;
