@@ -246,7 +246,19 @@ def acao_base(p, raw):
     base = fcalc.ler_base(raw)
     if p.get("motoristas"):
         base["motoristas"] = sorted({fcalc.limpo(m) for m in p["motoristas"] if fcalc.limpo(m)})
+    chave = lambda r: fcalc.chave_seller(r.get("id", ""), r["vendedor"])
+    antes = {chave(r): r for r in base["sellers"]}
     aplica_base(base, p.get("set") or [], p.get("del") or [])
+    quando, por = coleta_io.agora(), p.get("por") or "-"
+    hist = base.setdefault("hist", [])
+    for r in p.get("set") or []:   # historico de quem mudou o que (o site mostra)
+        de = (antes.get(chave(r)) or {}).get("motorista", "")
+        if de != fcalc.limpo(r.get("motorista")):
+            hist.append({"em": quando, "por": por, "vendedor": r["vendedor"], "de": de, "para": fcalc.limpo(r.get("motorista"))})
+    for c in p.get("del") or []:
+        if c in antes:
+            hist.append({"em": quando, "por": por, "vendedor": antes[c]["vendedor"], "de": antes[c].get("motorista", ""), "para": ""})
+    del hist[:-3000]
     fcalc.gravar_base(raw, base)
     registra("Base de roteirizacao", "-", "SUCESSO", f"{len(p.get('set') or [])} alterado(s), {len(p.get('del') or [])} removido(s); {len(base['sellers'])} sellers na base.")
 
