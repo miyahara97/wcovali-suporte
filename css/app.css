@@ -237,7 +237,7 @@ select.inp option{background:var(--card);color:var(--tx)}
 .fc-t td small{display:block;margin-top:2px}.fc-t .inp{min-height:32px;padding:5px 8px;font-size:.76rem;text-overflow:ellipsis}.fc-t .btn.xl{padding:4px 8px}
 @media (max-width:760px){.fc-t col:nth-child(3){width:0}.fc-t td:nth-child(3),.fc-t th:nth-child(3){display:none}}
 /* roteirização */
-.rz-t{table-layout:fixed;width:100%}.rz-t td{vertical-align:top;overflow-wrap:anywhere}.rz-t td small{display:block;margin-top:2px}
+#rz-tab{overflow-x:hidden}.rz-t{table-layout:fixed;width:100%}.rz-t td{vertical-align:middle;overflow-wrap:anywhere;white-space:normal}.rz-t th{white-space:normal}.rz-t td small{display:block;margin-top:2px}
 .rz-t .ck{width:40px;text-align:center}.rz-t input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--c2)}
 .rz-t tr.intel td{background:color-mix(in srgb,#3b82f6 9%,var(--card))}.rz-t tr.sel td{background:color-mix(in srgb,var(--c2) 8%,var(--card))}
 .ri{color:#2563eb;font-size:.7rem;font-weight:600}
@@ -248,7 +248,7 @@ select.inp option{background:var(--card);color:var(--tx)}
 .rz-dlg::backdrop{background:rgb(0 0 0/.35)}.rz-dlg form{display:grid;gap:10px;padding:16px}
 .rz-dlg header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rz-lp{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 10px}.rz-lp .inp{border:0;flex:1;background:none}
-#rz-op{max-height:360px;overflow:auto;display:grid;gap:4px}#rz-op h4{margin:6px 0 2px;font-size:.72rem;text-transform:uppercase;color:var(--mut,#888)}
+#rz-op{max-height:min(420px,60vh);overflow:auto;display:grid;gap:4px}#rz-op h4{margin:6px 0 2px;font-size:.72rem;text-transform:uppercase;color:var(--mut,#888)}
 .rz-o{all:unset;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:.82rem}.rz-o:hover,.rz-o:focus-visible{background:var(--card2)}.rz-o small{display:block;color:#2563eb;font-size:.7rem}
-.rz-h{display:grid;grid-template-columns:1fr 1.6fr;gap:16px}.rz-h h4{margin:0 0 8px;font-size:.82rem}.rz-h table{width:100%}
+.rz-h td{white-space:normal}.rz-h{display:grid;grid-template-columns:1fr 1.6fr;gap:16px}.rz-h h4{margin:0 0 8px;font-size:.82rem}.rz-h table{width:100%}
 @media (max-width:900px){.rz-h{grid-template-columns:1fr}}
