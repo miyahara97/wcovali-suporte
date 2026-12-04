@@ -238,7 +238,7 @@ select.inp option{background:var(--card);color:var(--tx)}
 @media (max-width:760px){.fc-t col:nth-child(3){width:0}.fc-t td:nth-child(3),.fc-t th:nth-child(3){display:none}}
 /* roteirização */
 #rz-tab{overflow-x:hidden}.rz-t{table-layout:fixed;width:100%}.rz-t td{vertical-align:middle;overflow-wrap:anywhere;white-space:normal}.rz-t th{white-space:normal}.rz-t td small{display:block;margin-top:2px}
-.rz-t .ck{width:40px;text-align:center}.rz-t input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--c2)}
+.rz-t .ck{width:40px;text-align:center}.rz-t td.num{white-space:nowrap}.rz-t input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--c2)}
 .rz-t tr.intel td{background:color-mix(in srgb,#3b82f6 9%,var(--card))}.rz-t tr.sel td{background:color-mix(in srgb,var(--c2) 8%,var(--card))}
 .ri{color:#2563eb;font-size:.7rem;font-weight:600}
 .mt{all:unset;box-sizing:border-box;display:block;width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card2);font-size:.78rem;font-weight:600;cursor:pointer;white-space:normal;line-height:1.3}
