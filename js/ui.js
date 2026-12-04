@@ -3,6 +3,10 @@ import { n1, delta } from './fmt.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/* busca: sem acento, sem diferença de maiúscula e espaços repetidos */
+export const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/* devolve o foco ao campo redesenhado com o cursor no fim (sem isso o texto seguinte entra antes do que já foi digitado) */
+export const refoca = id => { const i = document.getElementById(id); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
 /* ---- ícones (um <path> por tela) ---- */

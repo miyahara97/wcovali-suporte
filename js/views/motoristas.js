@@ -4,7 +4,7 @@ import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
 import { telefone } from '../report.js';
-import { esc, card, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, esc, card, botaoExcel, EXPORTA } from '../ui.js';
 
 const PLACA = /^[A-Z]{3}\d[A-Z0-9]\d{2}$/;
 const VEICULOS = ['Fiorino', 'VAN', 'VUC', 'HR', '3/4', 'TOCO', 'Truck', 'CARRETA'];   // a lista oficial vem do iMile na sincronização
@@ -25,7 +25,7 @@ export default ({ S }) => {
   function pinta() {
     const el = document.getElementById('mt'); if (!el) return;
     const L = C.motoristas.filter(m => m.ativo !== false).map(reg), pend = L.filter(m => falta(m).length);
-    const q = busca.toLowerCase(), lista = L.filter(m => (!soPend || falta(m).length) && (!q || `${m.nome} ${m.codigo} ${m.placa}`.toLowerCase().includes(q)));
+    const q = norm(busca), lista = L.filter(m => (!soPend || falta(m).length) && (!q || norm(`${m.nome} ${m.codigo} ${m.placa}`).includes(q)));
     const tr = m => { const fl = falta(m), mot = m.funcao === 'motorista';
       return `<tr data-c="${esc(m.codigo)}"><td><input class="inp" data-k="nome" value="${esc(m.nome)}" aria-label="Nome no iMile"><small class="mut">${esc(m.codigo)}</small></td><td><input class="inp" data-k="cpf" inputmode="numeric" placeholder="${esc(m.cpf || 'CPF')}" value="${esc(m.novo_cpf || '')}" maxlength="14" aria-label="Novo CPF de ${esc(m.nome)}" title="Preencha só para trocar o CPF no iMile"></td>
       <td><input class="inp" data-k="telefone" inputmode="tel" value="${esc(foneBR(telefone(m)))}" placeholder="${m.telefone_imile ? esc(m.telefone_imile) : 'DDD + número'}" aria-label="Telefone de ${esc(m.nome)}"></td>
@@ -47,7 +47,7 @@ export default ({ S }) => {
 
   function liga() {
     const $ = id => document.getElementById(id);
-    let t; $('mt-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); $('mt-bs')?.focus(); }, 250); };
+    let t; $('mt-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); refoca('mt-bs'); }, 250); };
     $('mt-pend').onchange = e => { soPend = e.target.checked; pinta(); };
     $('mt-tab').onchange = e => {
       const k = e.target.dataset.k; if (!k) return;

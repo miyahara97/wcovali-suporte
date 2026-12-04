@@ -1,76 +1,108 @@
-/* Roteirização: base seller -> motorista (a mesma da extensão), com qualidade dos dados, cobertura por motorista
-   e edição. As mudanças vão para a nuvem (workflow "Ações iMile", ação "base") e passam a valer no forecast. */
+/* Roteirização: base seller -> motorista (a mesma da extensão). Troca de motorista num clique (popup com busca e
+   sugestões), salva direto na nuvem (workflow "Ações iMile", ação "base") e o forecast do dia seguinte já usa.
+   Seller sem motorista válido recebe o do CEP mais próximo ("Roteirização inteligente", mesma regra do forecast). */
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
 
 const CAMPOS = ['id', 'vendedor', 'endereco', 'bairro', 'cidade', 'cep', 'motorista'];
 const chave = r => r.id ? 'ID:' + r.id : 'N:' + String(r.vendedor).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 const kpi = (l, v, s = '') => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s}</span></div></div>`;
+const cepN = r => +String(r.cep || '').replace(/\D/g, '') || 0;
+const quando = s => s ? f.dataBR(s.slice(0, 10)) + ' ' + s.slice(11, 16) : '';
+const LUPA = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 
 export default ({ S }) => {
-  let B, busca = '', filtroMot = '', alterados = new Map(), removidos = new Set(), mostrar = 200;
+  let B, busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
   setTimeout(carrega);
 
   async function carrega() {
     const el = document.getElementById('rz'); if (!el) return;
     try { B = await decifra('data/roteirizacao.json'); } catch (e) { el.innerHTML = '<p class="vazio">A base de roteirização ainda não foi enviada ao site (rode uma vez tools/semear_base.py).</p>'; return; }
-    pinta();
+    B.hist ||= []; pinta();
   }
   const atual = () => B.sellers.filter(r => !removidos.has(chave(r))).map(r => alterados.get(chave(r)) || r)
     .concat([...alterados.values()].filter(r => !B.sellers.some(x => chave(x) === chave(r))));
+  // motoristas dos CEPs mais próximos (distintos), a mesma régua do forecast
+  const proximos = (r, L, validos, n) => { const c = cepN(r), vist = new Set(); if (!c) return [];
+    return L.filter(x => x !== r && validos.has(x.motorista) && cepN(x)).sort((a, b) => Math.abs(cepN(a) - c) - Math.abs(cepN(b) - c))
+      .filter(x => !vist.has(x.motorista) && vist.add(x.motorista)).slice(0, n).map(x => x.motorista); };
 
   function pinta() {
     const el = document.getElementById('rz'); if (!el) return;
-    const L = atual(), validos = new Set(B.motoristas), por = new Map();
-    for (const r of L) { const c = por.get(r.motorista) || { m: r.motorista, n: 0, cid: new Set() }; c.n++; c.cid.add(r.cidade); por.set(r.motorista, c); }
-    const cob = [...por.values()].sort((a, b) => b.n - a.n), max = cob[0]?.n || 1;
-    const semCep = L.filter(r => !/^\d{5}-?\d{3}$/.test(String(r.cep || '').trim())), fora = L.filter(r => !validos.has(r.motorista));
-    const nomes = new Map(); for (const r of L) { const k = chave({ vendedor: r.vendedor }); nomes.set(k, (nomes.get(k) || 0) + 1); }
-    const dup = [...nomes].filter(([, n]) => n > 1).length, ociosos = B.motoristas.filter(m => !por.has(m));
-    const pend = alterados.size + removidos.size;
-    const q = busca.toLowerCase(), lista = L.filter(r => (!filtroMot || r.motorista === filtroMot) && (!q || CAMPOS.map(c => r[c]).join(' ').toLowerCase().includes(q)));
-    const tr = r => `<tr data-k="${esc(chave(r))}"><td><b>${esc(r.vendedor)}</b><br><small class="mut">${esc(r.id)}</small></td><td>${esc(r.endereco)}<br><small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="${semCep.includes(r) ? 'ruim' : ''}">${esc(r.cep) || '—'}</td>
-      <td><input class="inp" list="rz-mots" data-mot value="${esc(r.motorista)}" aria-label="Motorista de ${esc(r.vendedor)}">${validos.has(r.motorista) ? '' : '<small class="ruim">Fora da lista WCL</small>'}</td><td><button class="btn xl" data-del title="Remover da base">Remover</button></td></tr>`;
+    const validos = new Set(B.motoristas), base = atual();
+    const L = base.map(r => validos.has(r.motorista) ? r : { ...r, motorista: proximos(r, base, validos, 1)[0] || r.motorista, intel: true });
+    const ultimo = new Map(); for (const h of B.hist) ultimo.set(h.vendedor, h);
+    const q = norm(busca), lista = L.filter(r => !q || norm(CAMPOS.map(c => r[c]).join(' ')).includes(q));
+    const vis = lista.slice(0, mostrar), todos = vis.length && vis.every(r => sel.has(chave(r)));
+    const tr = r => { const k = chave(r), h = ultimo.get(r.vendedor);
+      return `<tr data-k="${esc(k)}" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
+      <td><b>${esc(r.vendedor)}</b><small class="mut">${esc(r.id)}</small>${r.intel ? '<small class="ri">Roteirização inteligente</small>' : ''}</td>
+      <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td>
+      <td><button class="mt" data-mot title="Trocar motorista">${esc(r.motorista) || '<i>sem motorista</i>'}</button>${h ? `<small class="mut">${esc(h.por)} · ${quando(h.em)}</small>` : ''}</td></tr>`; };
 
-    el.innerHTML = `<div class="kpis k6">${kpi('Sellers na base', f.n(L.length))}${kpi('Motoristas WCL', f.n(B.motoristas.length), f.n(ociosos.length) + ' sem seller')}${kpi('Sellers por motorista', f.n1(L.length / (cob.length || 1)))}${kpi('CEP inválido', f.n(semCep.length))}${kpi('Motorista fora da lista', f.n(fora.length))}${kpi('Nomes duplicados', f.n(dup))}</div>
-      <div id="rz-run"></div>
-      ${pend ? `<div class="aviso" role="status"><b>${pend} alteração(ões) não salvas.</b> <button class="btn pri xl" id="rz-salvar">Salvar na base</button> <button class="btn xl" id="rz-desf">Desfazer</button></div>` : ''}
-      ${grid(
-        card('Qualidade da base', 'O que corrigir para a roteirização automática acertar', `<ul class="avs">${[
-          [semCep.length, `${semCep.length} seller(s) com CEP inválido: não entram na sugestão por proximidade.`],
-          [fora.length, `${fora.length} seller(s) com motorista fora da lista WCL: travam a atribuição no dia em que tiverem pacotes.`],
-          [dup, `${dup} nome(s) de vendedor repetidos: confira se são lojas diferentes (o ID decide).`],
-          [ociosos.length, `Motoristas da lista sem nenhum seller: ${ociosos.slice(0, 8).join('; ')}${ociosos.length > 8 ? '…' : ''}.`],
-        ].filter(x => x[0]).map(x => `<li><div><p class="wn">${esc(x[1])}</p></div></li>`).join('') || '<li><div><p class="ok">Base sem pendências.</p></div></li>'}</ul>`, 'g6'),
-        card('Novo seller', 'Entra na base e passa a valer no forecast', `<form id="rz-novo" class="bsc" style="flex-wrap:wrap">${CAMPOS.map(c => `<input class="inp" name="${c}" placeholder="${c === 'id' ? 'ID do vendedor' : c[0].toUpperCase() + c.slice(1)}"${c === 'motorista' ? ' list="rz-mots"' : ''}${c === 'vendedor' || c === 'motorista' ? ' required' : ''} aria-label="${c}" style="max-width:190px">`).join('')}<button class="btn pri">Incluir</button></form>`, 'g6'),
-        card('Cobertura por motorista', 'Clique para filtrar a base', `<div class="tw tw-c" id="rz-cob"><table><thead><tr><th>Motorista</th><th class="r">Sellers</th><th class="r">Cidades</th><th>Participação</th></tr></thead><tbody>${cob.map(c => `<tr class="mot${c.m === filtroMot ? ' sel' : ''}" data-m="${esc(c.m)}" tabindex="0"><td>${esc(c.m) || '<i>sem motorista</i>'}</td><td class="num r">${c.n}</td><td class="num r">${c.cid.size}</td><td>${prog(c.n / max * 100)}</td></tr>`).join('')}</tbody></table></div>`, 'g12', botaoExcel('rz-cob', 'Cobertura por motorista')),
-        card('Base de roteirização', filtroMot ? `Filtrado: ${esc(filtroMot)}` : 'Edite o motorista direto na tabela', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base"><span class="mut">${f.n(lista.length)} sellers</span></div>
-          <div class="tw tw-b" id="rz-tab"><table><thead><tr><th>Vendedor</th><th>Endereço</th><th>CEP</th><th>Motorista</th><th></th></tr></thead><tbody>${lista.slice(0, mostrar).map(tr).join('') || '<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>
-          <datalist id="rz-mots">${B.motoristas.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`, 'g12', botaoExcel('rz-xl', 'Base de roteirização')))}`;
-    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista'], linhas: L.map(r => CAMPOS.map(c => String(r[c] ?? ''))) }));
-    liga(L);
+    // painel estratégico do histórico
+    const H = B.hist, d30 = new Date(Date.now() - 30 * 864e5).toISOString(), h30 = H.filter(h => h.em >= d30);
+    const conta = (arr, fn) => { const m = new Map(); for (const x of arr) { const k = fn(x); if (k) m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
+    const ganhou = conta(h30, h => h.para), perdeu = new Map(conta(h30, h => h.de)), eds = conta(h30, h => h.por), u = H[H.length - 1];
+    const saldo = ganhou.slice(0, 6), mx = saldo[0]?.[1] || 1;
+    const hist = H.length ? `<div class="kpis k4">${kpi('Alterações 30 dias', f.n(h30.length))}${kpi('Sellers reatribuídos', f.n(new Set(h30.map(h => h.vendedor)).size))}${kpi('Editores', f.n(eds.length), eds[0] ? 'mais ativo: ' + esc(eds[0][0]) : '')}${kpi('Última alteração', quando(u.em), esc(u.por))}</div>
+      <div class="rz-h"><div><h4>Quem mais recebeu sellers (30 dias)</h4><table><tbody>${saldo.map(([m, n]) => `<tr><td>${esc(m)}</td><td class="num r">+${n}${perdeu.get(m) ? ` / −${perdeu.get(m)}` : ''}</td><td>${prog(n / mx * 100)}</td></tr>`).join('') || '<tr><td class="vazio">—</td></tr>'}</tbody></table></div>
+      <div><h4>Últimas alterações</h4><div class="tw" style="max-height:260px"><table><thead><tr><th>Quando</th><th>Quem</th><th>Seller</th><th>De → Para</th></tr></thead><tbody>${H.slice(-60).reverse().map(h => `<tr><td class="num">${quando(h.em)}</td><td>${esc(h.por)}</td><td>${esc(h.vendedor)}</td><td><small>${esc(h.de) || '—'} → <b>${esc(h.para) || 'removido'}</b></small></td></tr>`).join('')}</tbody></table></div></div></div>`
+      : '<p class="vazio">Nenhuma alteração registrada ainda. As próximas trocas aparecem aqui com data e autor.</p>';
+
+    el.innerHTML = `<div id="rz-run"></div>
+      ${grid(card('Base de roteirização', 'Clique no motorista para trocar: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base"><span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+          ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" id="rz-trs">Trocar motorista</button> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
+          <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:96px"><col style="width:30%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de roteirização')),
+        card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'))}
+      <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
+        <label class="rz-lp">${LUPA}<input id="rz-q" class="inp" placeholder="Buscar motorista…" aria-label="Buscar motorista" autocomplete="off"></label><div id="rz-op"></div></form></dialog>`;
+    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base']) }));
+    liga(L, vis, validos);
   }
 
-  function liga(L) {
-    const $ = id => document.getElementById(id), achar = k => L.find(r => chave(r) === k);
-    let t; $('rz-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; mostrar = 200; pinta(); $('rz-bs')?.focus(); }, 250); };
-    $('rz-cob').onclick = e => { const tr = e.target.closest('.mot'); if (tr) { filtroMot = filtroMot === tr.dataset.m ? '' : tr.dataset.m; pinta(); } };
-    $('rz-tab').onchange = e => { if (!('mot' in e.target.dataset)) return; const k = e.target.closest('tr').dataset.k; alterados.set(k, { ...achar(k), motorista: e.target.value.trim() }); pinta(); };
+  function salva(set, del) {
+    const box = document.getElementById('rz-run'); box.className = 'aviso'; box.textContent = 'Salvando na base…';
+    executa('acoes.yml', { pedido: JSON.stringify({ acao: 'base', set, del, por: S.login }) }, acompanha(box, 'Salvar base'))
+      .then(run => { if (run?.conclusion === 'success') box.innerHTML += ' · o forecast do próximo dia já usa a base nova.'; })
+      .catch(e => { box.textContent = 'Salvar base: ' + e.message; });
+  }
+
+  function liga(L, vis, validos) {
+    const $ = id => document.getElementById(id), achar = k => L.find(r => chave(r) === k), dlg = $('rz-dlg');
+    let t; $('rz-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; mostrar = 200; pinta(); refoca('rz-bs'); }, 250); };
+    $('rz-all').onchange = e => { for (const r of vis) e.target.checked ? sel.add(chave(r)) : sel.delete(chave(r)); pinta(); };
+
+    const opcoes = () => {
+      const q = norm($('rz-q').value), r = achar(alvo[0]);
+      const ja = alvo.length === 1 ? [...new Set(B.hist.filter(h => h.vendedor === r.vendedor).flatMap(h => [h.de, h.para]))].filter(m => validos.has(m) && m !== r.motorista) : [];
+      const sug = [...new Set([...ja, ...(alvo.length === 1 ? proximos(r, L, validos, 4) : [])])].filter(m => m !== r?.motorista).slice(0, 5);
+      const bt = (m, tag) => `<button class="rz-o" value="${esc(m)}">${esc(m)}${tag ? `<small>${tag}</small>` : ''}</button>`;
+      $('rz-op').innerHTML = (q ? '' : sug.length ? `<h4>Sugeridos</h4>${sug.map(m => bt(m, ja.includes(m) ? 'já atendeu este seller' : 'atende CEP próximo')).join('')}<h4>Todos</h4>` : '')
+        + (B.motoristas.filter(m => norm(m).includes(q)).map(m => bt(m, m === r?.motorista && alvo.length === 1 ? 'atual' : '')).join('') || '<p class="vazio">Nenhum motorista.</p>');
+    };
+    const abre = ks => { alvo = ks; $('rz-dt').textContent = ks.length === 1 ? achar(ks[0]).vendedor : `${ks.length} sellers`; $('rz-q').value = ''; opcoes(); dlg.showModal(); $('rz-q').focus(); };
+    $('rz-q').oninput = opcoes;
+    dlg.onclose = () => {
+      const m = dlg.returnValue; dlg.returnValue = ''; if (!m || m === 'x' || !validos.has(m)) return;
+      const set = alvo.map(k => ({ ...Object.fromEntries(CAMPOS.map(c => [c, achar(k)[c]])), motorista: m }));
+      for (const r of set) alterados.set(chave(r), r); sel.clear(); pinta(); salva(set, []);
+    };
+
     $('rz-tab').onclick = e => {
       if (e.target.id === 'rz-mais') { mostrar += 400; return pinta(); }
-      if (!('del' in e.target.dataset)) return; const k = e.target.closest('tr').dataset.k;
-      if (confirm(`Remover ${achar(k).vendedor} da base?`)) { alterados.delete(k); if (B.sellers.some(r => chave(r) === k)) removidos.add(k); pinta(); }
+      const tr = e.target.closest('tr[data-k]'); if (!tr) return;
+      if ('ck' in e.target.dataset) { sel.has(tr.dataset.k) ? sel.delete(tr.dataset.k) : sel.add(tr.dataset.k); return pinta(); }
+      if (e.target.closest('[data-mot]')) abre([tr.dataset.k]);
     };
-    $('rz-novo').onsubmit = e => { e.preventDefault(); const r = Object.fromEntries(CAMPOS.map(c => [c, e.target[c].value.trim()])); if (!B.motoristas.includes(r.motorista)) return alert('Escolha um motorista da lista WCL.'); alterados.set(chave(r), r); removidos.delete(chave(r)); pinta(); };
-    if ($('rz-desf')) $('rz-desf').onclick = () => { alterados.clear(); removidos.clear(); pinta(); };
-    if ($('rz-salvar')) $('rz-salvar').onclick = () => {
-      const pedido = JSON.stringify({ acao: 'base', set: [...alterados.values()], del: [...removidos], por: S.login });
-      if (pedido.length > 60000) return alert('Alterações demais para um envio só: salve em partes.');
-      const box = $('rz-run'); box.className = 'aviso'; box.textContent = 'Salvando…';
-      executa('acoes.yml', { pedido }, acompanha(box, 'Salvar base')).then(run => { if (run?.conclusion === 'success') { alterados.clear(); removidos.clear(); box.innerHTML += ' · o site publica a base nova em ~2 min.'; } })
-        .catch(e => { box.textContent = 'Salvar base: ' + e.message; });
+    if ($('rz-trs')) $('rz-trs').onclick = () => abre([...sel]);
+    if ($('rz-lp')) $('rz-lp').onclick = () => { sel.clear(); pinta(); };
+    if ($('rz-rm')) $('rz-rm').onclick = () => {
+      if (!confirm(`Remover ${sel.size} seller(s) da base?`)) return;
+      const del = [...sel].filter(k => B.sellers.some(r => chave(r) === k));
+      for (const k of sel) { alterados.delete(k); removidos.add(k); } sel.clear(); pinta(); salva([], del);
     };
   }
   return '<div id="rz"><p class="vazio">Carregando…</p></div>';

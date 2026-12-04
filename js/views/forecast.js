@@ -3,7 +3,7 @@
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { esc, card, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, esc, card, botaoExcel, EXPORTA } from '../ui.js';
 import * as R from '../report.js';
 
 const OVK = 'wc_fc_overrides';
@@ -38,7 +38,7 @@ export default ({ S }) => {
     const bloqueio = !verde ? `A COLETA GERAL não tem a data de hoje (última: ${f.dataBR(fc.ultimaData || '----')}): atribuição bloqueada.`
       : k.semMot.length ? `${k.semMot.length} seller(s) com pacotes sem motorista válido (no topo da tabela): defina para liberar a atribuição.` : '';
     const comTel = new Set(k.C.map(c => c.m).filter(m => R.telefone(R.acha(CAD, m) || {})));
-    const q = busca.toLowerCase(), linhas = k.L.filter(s => !q || `${s.vendedor} ${s.id} ${s.endereco} ${s.bairro} ${s.cidade} ${s.cep} ${s.m}`.toLowerCase().includes(q))
+    const q = norm(busca), linhas = k.L.filter(s => !q || norm(`${s.vendedor} ${s.id} ${s.endereco} ${s.bairro} ${s.cidade} ${s.cep} ${s.m}`).includes(q))
       .sort((a, b) => (k.validos.has(a.m) ? 1 : 0) - (k.validos.has(b.m) ? 1 : 0) || b.n - a.n);
     const tr = s => `<tr><td><input type="checkbox" data-sel="${esc(s.chave)}"${sel.has(s.chave) ? ' checked' : ''} aria-label="Selecionar ${esc(s.vendedor)}"></td>
       <td><b>${esc(s.vendedor)}</b>${s.novo ? ' <span class="chip warn">NOVO</span>' : ''}<small class="mut">${esc(s.id)}</small></td>
@@ -89,7 +89,7 @@ export default ({ S }) => {
     if ($id('fc-prox')) $id('fc-prox').onclick = async () => { await envia(fila.shift(), true); pinta(); };
     if ($id('fc-parar')) $id('fc-parar').onclick = () => { fila = []; pinta(); };
     const $ = id => document.getElementById(id);
-    let t; $('fc-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); $('fc-bs')?.focus(); }, 250); };
+    let t; $('fc-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); refoca('fc-bs'); }, 250); };
     $('fc-tab').onchange = e => {
       const c = e.target.dataset;
       if (c.sel) { e.target.checked ? sel.add(c.sel) : sel.delete(c.sel); $('fc-tro').textContent = `Trocar (${sel.size})`; }
