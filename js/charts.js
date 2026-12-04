@@ -69,7 +69,7 @@ function barras(el,o){const h=o.h||240,ss=o.series,fmt=o.fmt||(v=>v);
     let s=`<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="${esc(o.aria||'Gráfico de barras')}">`;
     es.ticks.forEach(t=>{const y=Y(t);s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" class="ch-grid"/><text x="${L-8}" y="${y+4}" text-anchor="end" class="ch-ax">${esc(o.yFmt?o.yFmt(t):fmt(t))}</text>`});
     /* rótulos: o mesmo formato em todas as barras; se o número cheio não cabe em alguma, usa o compacto (41k); se nem ele cabe, nenhum */
-    const curto=v=>v>=10000?Math.round(v/1000)+'k':v>=1000?n1(v/1000)+'k':fmt(v),cabe=g=>o.labels.every((_,i)=>!tot(i)||larg(g(tot(i)))+2<=band),rf=o.rotulos?(cabe(fmt)?fmt:cabe(curto)?curto:null):null;
+    const curto=v=>v>=10000?Math.round(v/1000)+'k':v>=1000?n1(v/1000)+'k':fmt(v),cabe=g=>o.labels.every((_,i)=>!tot(i)||String(g(tot(i))).length*6.2+3<=band),rf=o.rotulos?(cabe(fmt)?fmt:cabe(curto)?curto:null):null;
     const k=o.stacked?1:ss.length,bw=Math.min(o.stacked?40:30,band*.7/k);
     o.labels.forEach((lab,i)=>{const cx=L+band*i+band/2;let acc=0;
       ss.forEach((se,j)=>{const v=se.data[i];const x=o.stacked?cx-bw/2:cx-(bw*k)/2+j*bw;const y0=o.stacked?Y(acc+v):Y(v),hh=Math.max(0,(o.stacked?Y(acc):Y(0))-y0);
