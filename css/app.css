@@ -252,3 +252,6 @@ select.inp option{background:var(--card);color:var(--tx)}
 .rz-o{all:unset;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:.82rem}.rz-o:hover,.rz-o:focus-visible{background:var(--card2)}.rz-o small{display:block;color:#2563eb;font-size:.7rem}
 .rz-h td{white-space:normal}.rz-h{display:grid;grid-template-columns:1fr 1.6fr;gap:16px}.rz-h h4{margin:0 0 8px;font-size:.82rem}.rz-h table{width:100%}
 @media (max-width:900px){.rz-h{grid-template-columns:1fr}}
+
+.btn.ic{padding:0;width:32px;height:32px}.btn.ic svg,.fc-bar .btn svg{width:16px;height:16px}.fc-bar .btn{gap:6px}
+.btn.ic:hover{color:var(--c2)}

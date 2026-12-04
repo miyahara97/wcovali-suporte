@@ -3,7 +3,7 @@
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { norm, refoca, limpa, esc, card, botaoExcel, EXPORTA } from '../ui.js';
+import { norm, refoca, limpa, icone, esc, card, botaoExcel, EXPORTA } from '../ui.js';
 import * as R from '../report.js';
 
 const OVK = 'wc_fc_overrides';
@@ -45,23 +45,23 @@ export default ({ S }) => {
       <td>${esc(s.endereco)}<small class="mut">${esc([s.bairro, s.cidade, s.cep].filter(Boolean).join(' · '))}</small></td>
       <td class="num r"><b>${f.n(s.n)}</b></td>
       <td><input class="inp" list="fc-mots" data-mot="${esc(s.chave)}" value="${esc(s.m)}" title="${esc(s.m)}" aria-label="Motorista de ${esc(s.vendedor)}">${!k.validos.has(s.m) && s.n ? '<small class="ruim">Fora da lista WCL</small>' : s.alt ? `<small class="mut">Base: ${esc(s.base || 'sem motorista')}</small>` : s.auto ? `<small class="wn">Por proximidade: ${esc(s.sug.de)}</small>` : ''}</td>
-      <td class="r">${s.m && s.n ? `<button class="btn xl" data-wa="${esc(s.m)}" title="${comTel.has(s.m) ? 'Copiar a rota de ' + esc(s.m) + ' e abrir o WhatsApp dele' : 'Copiar a rota de ' + esc(s.m) + ' (sem telefone no cadastro)'}" aria-label="Rota de ${esc(s.m)}">${enviados.has(s.m) ? '✅' : comTel.has(s.m) ? '💬' : '📋'}</button>` : ''}</td></tr>`;
+      <td class="r">${s.m && s.n ? `<button class="btn ic" data-wa="${esc(s.m)}" title="${comTel.has(s.m) ? 'Copiar a rota de ' + esc(s.m) + ' e abrir o WhatsApp dele' : 'Copiar a rota de ' + esc(s.m) + ' (sem telefone no cadastro)'}" aria-label="Rota de ${esc(s.m)}">${icone(enviados.has(s.m) ? 'feito' : comTel.has(s.m) ? 'enviar' : 'copiar')}</button>` : ''}</td></tr>`;
 
     el.innerHTML = `<div class="kpis k6">${kpi('Sellers hoje', f.n(k.L.length))}${kpi('Pacotes', f.n(k.pac))}${kpi('Motoristas', f.n(k.C.length), 'média ' + f.n(Math.round(k.media)) + ' pac.')}${kpi('Sellers novos', f.n(k.L.filter(s => s.novo).length))}${kpi('Roteirizados auto', f.n(nAuto))}${kpi('Sem motorista', f.n(k.semMot.length))}</div>
       <div class="${bloqueio ? 'aviso' : 'demo'}" role="status"><b>${verde ? 'Planilha atualizada hoje' : 'Sem atualização de hoje'}</b> (${f.dataBR(fc.hoje)}) · forecast gerado ${new Date(fc.atualizado).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${bloqueio ? ` · <b class="ruim">${esc(bloqueio)}</b>` : ''} <button class="btn xl" id="fc-atu">Atualizar agora</button></div>
       <div id="fc-run"></div>
-      ${card('Sellers do dia', 'Edite o motorista na linha · 📋 copia a rota do motorista da linha · 💬 copia e abre o WhatsApp dele (cole com Ctrl+V)', `<div class="fc-bar">
+      ${card('Sellers do dia', 'Edite o motorista na linha. Rota: copia a imagem do motorista e, com telefone cadastrado, abre o WhatsApp dele.', `<div class="fc-bar">
           <input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller">${busca ? limpa('fc-bs') : ''}<span class="mut">${f.n(linhas.length)} sellers</span>
           <span class="fc-sep" aria-hidden="true"></span>
           <button class="btn pri xl" id="fc-atr"${bloqueio ? ' disabled' : ''}>Atribuir ${f.n(k.pac)}</button>
           <span class="fc-sep" aria-hidden="true"></span>
           <input class="inp" list="fc-mots" id="fc-novo" placeholder="Trocar marcados para…" aria-label="Novo motorista dos sellers marcados"><button class="btn xl" id="fc-tro">Trocar (${sel.size})</button>
           <span class="fc-sep" aria-hidden="true"></span>
-          ${fila.length ? `<button class="btn pri xl" id="fc-prox">💬 Próximo: ${esc(R.curto(fila[0]))} (${fila.length})</button><button class="btn xl" id="fc-parar">Parar</button>` : `<button class="btn xl" id="fc-todos"${comTel.size ? '' : ' disabled'}>💬 Enviar todos (${comTel.size})</button>`}
+          ${fila.length ? `<button class="btn pri xl" id="fc-prox">${icone('enviar')}Próximo: ${esc(R.curto(fila[0]))} (${fila.length})</button><button class="btn xl" id="fc-parar">Parar</button>` : `<button class="btn xl" id="fc-todos"${comTel.size ? '' : ' disabled'}>${icone('enviar')}Enviar todos (${comTel.size})</button>`}
           <span class="fc-sep" aria-hidden="true"></span>
           <button class="btn xl" id="fc-des">Desatribuir (21 dias)</button></div>
           <div class="tw tw-b fc-t" id="fc-tab"><table><colgroup><col style="width:34px"><col style="width:24%"><col><col style="width:68px"><col style="width:27%"><col style="width:52px"></colgroup>
-          <thead><tr><th></th><th>Vendedor</th><th>Endereço</th><th class="r">Pac.</th><th>Motorista</th><th class="r" title="WhatsApp">💬</th></tr></thead><tbody>${linhas.map(tr).join('') || '<tr><td colspan="6" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
+          <thead><tr><th></th><th>Vendedor</th><th>Endereço</th><th class="r">Pac.</th><th>Motorista</th><th class="r">Rota</th></tr></thead><tbody>${linhas.map(tr).join('') || '<tr><td colspan="6" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
           <datalist id="fc-mots">${fc.motoristas.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`, 'g12', botaoExcel('fc-xl', 'Forecast do dia'))}`;
     EXPORTA.set('fc-xl', () => ({ cab: ['Vendedor', 'ID', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Pacotes', 'Motorista', 'Novo', 'Origem'], linhas: k.L.map(s => [s.vendedor, String(s.id), s.endereco, s.bairro, s.cidade, s.cep, s.n, s.m, s.novo ? 'SIM' : '', s.alt ? 'alterado no site' : s.auto ? 'proximidade' : 'base']) }));
     liga(k);
