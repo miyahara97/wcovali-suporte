@@ -6,7 +6,8 @@ import { baseRotas, opcoes } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros } from '../filtros.js';
 import * as P from '../pagto.js';
 import { TARIFA } from '../config.js';
-import { esc, card, grid, kpi, kpis, tabela, faixaDemo, botaoExcel, EXPORTA } from '../ui.js';
+import { hhmm } from '../modelo.js';
+import { esc, cor, prog, card, grid, kpi, kpis, tabela, faixaDemo, botaoExcel, EXPORTA } from '../ui.js';
 
 const CAMPOS = ['periodo', 'motoristas'];
 let solta = () => {};
@@ -37,6 +38,11 @@ export default ({ S, C, depois, atualizado }) => {
     const total = m => P.padrao(m) * (dias.get(m) ? dias.get(m).size : 0) + (ajPor.get(m) || 0);
     const custo = soma(nomes, total), resultado = receita - custo;
     const linhas = nomes.map(m => `<tr><td><b>${esc(m)}</b></td><td class="r"><input class="inp val" type="number" min="0" step="0.01" inputmode="decimal" data-m="${esc(m)}" value="${P.padrao(m) || ''}" placeholder="0,00" aria-label="Valor diário de ${esc(m)}"></td><td class="num r">${dias.get(m) ? dias.get(m).size : 0}</td><td class="num r">${ajPor.get(m) ? f.brl2(ajPor.get(m)) : '—'}</td><td class="num r"><b>${f.brl2(total(m))}</b></td></tr>`).join('');
+    /* motoristas (quem bipou no iMile; CWL e WCL são o mesmo): dias, pacotes, receita */
+    const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile', mot = new Map();
+    for (const r of rows) { const k = nomeOp(r.o); let x = mot.get(k); if (!x) mot.set(k, x = { nome: k, dias: new Set(), pac: 0, sellers: new Set(), ult: null }); x.dias.add(r.d); x.pac += r.q; x.sellers.add(r.s); if (r.u != null && (x.ult == null || r.u > x.ult)) x.ult = r.u; }
+    const mots = [...mot.values()].sort((a, b) => b.pac - a.pac);
+    const linhasMot = mots.map((m, i) => `<tr><td><i class="dot" style="background:${cor(i)}"></i><b>${esc(m.nome)}</b></td><td class="num r">${m.dias.size}</td><td class="num r">${f.n(m.pac)}</td><td class="num r">${f.n(Math.round(m.pac / m.dias.size))}</td><td class="num r">${m.sellers.size}</td><td class="num r"><b>${f.brl2(m.pac * TARIFA)}</b></td><td class="num r">${hhmm(m.ult)}</td><td class="barra">${prog(m.pac / (mots[0].pac || 1) * 100, cor(i))}</td></tr>`).join('');
     const listaAj = aj.length ? `<ul class="aj">${aj.sort((a, b) => b.data.localeCompare(a.data)).map(a => `<li><span>${br(a.data)} · <b>${esc(a.motorista)}</b>${a.obs ? ' · ' + esc(a.obs) : ''}</span><b class="num">${f.brl2(a.valor)}</b><button class="btn" data-del="${a.id}" aria-label="Remover ajuste">Remover</button></li>`).join('')}</ul>` : '<p class="mut">Nenhum ajuste no período.</p>';
     el.innerHTML = faixaDemo(ds) + kpis(
       kpi('Receita', f.brl2(receita), '', f.n(pacotes) + ' pacotes × ' + f.brl2(TARIFA)),
@@ -45,10 +51,12 @@ export default ({ S, C, depois, atualizado }) => {
     + grid(
       card('Carteira de clientes', 'Receita por cliente no período', tabela([['Cliente'], ['Pacotes', 'r'], ['Receita', 'r'], ['Share', 'r'], ['14 dias', 'r']], carteira.length ? carteira : ['<tr><td colspan="5" class="vazio">Sem coletas no período.</td></tr>'], 't-cart'), 'g12', botaoExcel('t-cart', 'Carteira de clientes')),
       card('Pagamento de motoristas', 'Valor diário padrão por motorista · salvo neste navegador', `<div class="tw tw-x" id="t-pag"><table><thead><tr><th>Motorista</th><th class="r">Valor/dia (R$)</th><th class="r">Dias</th><th class="r">Ajustes</th><th class="r">Total</th></tr></thead><tbody id="pg-b">${linhas || '<tr><td colspan="5" class="vazio">Sem motoristas na base de rotas.</td></tr>'}</tbody></table></div>`, 'g7', botaoExcel('t-pag', 'Pagamento de motoristas')),
-      card('Ajuste do dia', 'Adicione um valor extra (ou desconto, com sinal negativo)', `<form id="aj-f" class="ajf"><select class="inp" id="aj-m" required aria-label="Motorista">${nomes.map(m => `<option>${esc(m)}</option>`).join('')}</select><input class="inp" type="date" id="aj-d" value="${F.fim}" required aria-label="Data"><input class="inp" type="number" step="0.01" id="aj-v" placeholder="Valor (R$)" required aria-label="Valor"><input class="inp" id="aj-o" placeholder="Observação (opcional)" aria-label="Observação"><button class="btn pri" type="submit">Adicionar</button></form>${listaAj}`, 'g5'));
+      card('Ajuste do dia', 'Adicione um valor extra (ou desconto, com sinal negativo)', `<form id="aj-f" class="ajf"><select class="inp" id="aj-m" required aria-label="Motorista">${nomes.map(m => `<option>${esc(m)}</option>`).join('')}</select><input class="inp" type="date" id="aj-d" value="${F.fim}" required aria-label="Data"><input class="inp" type="number" step="0.01" id="aj-v" placeholder="Valor (R$)" required aria-label="Valor"><input class="inp" id="aj-o" placeholder="Observação (opcional)" aria-label="Observação"><button class="btn pri" type="submit">Adicionar</button></form>${listaAj}`, 'g5'),
+      card('Motoristas', 'Dias coletados, pacotes e receita gerada', `<div class="tw tw-x" id="t-mot"><table><thead><tr><th>Motorista</th><th class="r">Dias</th><th class="r">Pacotes</th><th class="r">Média/dia</th><th class="r">Sellers</th><th class="r">Receita</th><th class="r">Último bip</th><th>Receita relativa</th></tr></thead><tbody>${linhasMot || '<tr><td colspan="8" class="vazio">Sem coletas nos filtros.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-mot', 'Coletas por motorista')));
     el.querySelector('#pg-b').onchange = e => { if (e.target.dataset.m) { P.defPadrao(e.target.dataset.m, parseFloat(e.target.value)); pinta(); } };
     const f1 = el.querySelector('#aj-f'); if (f1) f1.onsubmit = e => { e.preventDefault(); P.addAjuste({ motorista: el.querySelector('#aj-m').value, data: el.querySelector('#aj-d').value, valor: parseFloat(el.querySelector('#aj-v').value), obs: el.querySelector('#aj-o').value.trim() }); pinta(); };
     el.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => { P.delAjuste(+b.dataset.del); pinta(); }; });
+    EXPORTA.set('t-mot', () => ({ cab: ['Motorista', 'Dias coletados', 'Pacotes', 'Média por dia', 'Sellers', 'Receita (R$)', 'Último bip'], linhas: mots.map(m => [m.nome, m.dias.size, m.pac, Math.round(m.pac / m.dias.size), m.sellers.size, { v: m.pac * TARIFA, t: 'brl' }, hhmm(m.ult)]) }));
     EXPORTA.set('t-pag', () => ({ cab: ['Motorista', 'Valor por dia (R$)', 'Dias trabalhados', 'Ajustes (R$)', 'Total (R$)'], linhas: nomes.map(m => [m, { v: P.padrao(m), t: 'brl' }, dias.get(m) ? dias.get(m).size : 0, { v: ajPor.get(m) || 0, t: 'brl' }, { v: total(m), t: 'brl' }]) }));
   }
   return '<div id="fn"><p class="vazio">Carregando…</p></div>';
