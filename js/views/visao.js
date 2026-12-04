@@ -4,18 +4,24 @@ import * as Ch from '../charts.js';
 import { carregaPeriodo, addDias, hoje } from '../coleta.js';
 import { calcula, hhmm } from '../modelo.js';
 import { TARIFA, META } from '../config.js';
+import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
+import { opcoes } from '../modelo.js';
 import { esc, card, grid, faixaDados, prog, chip, botaoExcel } from '../ui.js';
 
-const H = Array.from({ length: 16 }, (_, i) => i + 6), TODOS = () => ({ motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), clientes: new Set() });
+const CAMPOS = CAMPOS_TODOS.filter(k => k !== 'periodo');
+let solta = () => {};
+export const sai = () => solta();
+const H = Array.from({ length: 16 }, (_, i) => i + 6);
 const pct = v => v == null ? '—' : f.n1(v) + '%';
 const kpi = (l, v, s, extra) => `<div class="card kpi"><small>${l}</small><b>${v}</b>${extra || ''}<div class="row"><span class="sub">${s || ''}</span></div></div>`;
 const status = m => m.sellersPrev === 0 ? '<span class="mut">—</span>' : m.pendentes === 0 ? chip('Concluída') : m.sellersCol === 0 ? chip('Sem coleta') : chip('Em andamento');
 
 export default ({ S, C, depois, atualizado }) => {
-  depois(async () => {
+  depois(() => { const raiz = document.getElementById('vg'); if (!raiz) return; raiz.innerHTML = barraFiltros(CAMPOS, opcoes(S)) + '<div id="res"></div>'; solta(); solta = ligaFiltros(raiz, CAMPOS, pinta); pinta(); });
+  async function pinta() {
     const el = document.getElementById('res'), h = hoje(), ds = await carregaPeriodo(S, h, h); if (!document.getElementById('res')) return;
     atualizado(ds);
-    const M = calcula(S, ds, { ini: h, fim: h, ...TODOS() }), t = M.tot, horas = ds.hora.filter(r => r.d === h);
+    const M = calcula(S, ds, { ...F, ini: h, fim: h }), t = M.tot, horas = ds.hora.filter(r => r.d === h);
     const prog_ = t.pacPrev > 0 ? t.pacCol / t.pacPrev * 100 : 0, corTaxa = v => v == null ? C.c4 : v >= META ? C.c3 : C.c4;
     const mots = M.motoristas.filter(m => m.nome !== '(sem rota)' && m.sellersPrev > 0), pend = mots.filter(m => m.pendentes > 0).length;
     const lista = [...mots].sort((a, b) => b.pendentes - a.pendentes || a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -38,6 +44,6 @@ ${kpi('Motoristas pendentes', `${pend}<em> de ${mots.length}</em>`, `${mots.leng
     if (ref.length) series.push({ name: 'Média dos últimos ' + ref.length + ' mesmos dias', color: C.c4, data: H.map(x => Math.round((mm.get(x) || 0) / ref.length)), dash: true });
     Ch.linha(document.getElementById('c-h'), { labels: H.map(x => String(x).padStart(2, '0') + 'h'), series, fmt: f.n, minX: 30, h: 220, aria: 'Pacotes coletados por hora' });
     for (const [id, v] of [['c-v', t.visit], ['c-c', t.collect]]) Ch.anel(document.getElementById(id), { size: 132, value: Math.min(v || 0, 100), max: 100, texto: pct(v), label: 'meta ' + META + '%', color: corTaxa(v), aria: id === 'c-v' ? 'Visit rate' : 'Collect rate' });
-  });
-  return '<div id="res"><p class="vazio">Carregando…</p></div>';
+  }
+  return '<div id="vg"><p class="vazio">Carregando…</p></div>';
 };

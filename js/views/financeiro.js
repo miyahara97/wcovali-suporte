@@ -1,15 +1,15 @@
 /* Financeiro: receita (pacotes × tarifa), carteira de clientes por receita e pagamento de motoristas. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, addDias, diasEntre, soma } from '../coleta.js';
+import { carregaPeriodo, addDias, diasEntre, soma, REGIAO_MARISA } from '../coleta.js';
 import { baseRotas, opcoes } from '../modelo.js';
-import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import * as P from '../pagto.js';
 import { TARIFA } from '../config.js';
 import { hhmm } from '../modelo.js';
 import { esc, cor, prog, card, grid, kpi, kpis, tabela, faixaDemo, botaoExcel, EXPORTA } from '../ui.js';
 
-const CAMPOS = ['periodo', 'motoristas'];
+const CAMPOS = CAMPOS_TODOS;
 let solta = () => {};
 export const sai = () => solta();
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
@@ -26,7 +26,7 @@ export default ({ S, C, depois, atualizado }) => {
   async function pinta() {
     const el = document.getElementById('res'); if (!el) return;
     const ds = await carregaPeriodo(S, F.ini, F.fim); if (!document.getElementById('res')) return; atualizado(ds);
-    const base = baseRotas(S), rows = ds.dia.filter(r => r.d >= F.ini && r.d <= F.fim  && (!F.motoristas.size || F.motoristas.has((base.get(r.s) || {}).motorista || '(sem rota)'))), pacotes = soma(rows, r => r.q), receita = pacotes * TARIFA;
+    const base = baseRotas(S), rows = ds.dia.filter(r => { const i = base.get(r.s) || { motorista: '(sem rota)', regiao: r.c === 'Marisa' ? REGIAO_MARISA : '' }; return r.d >= F.ini && r.d <= F.fim && (!F.motoristas.size || F.motoristas.has(i.motorista)) && (!F.sellers.size || F.sellers.has(r.s)) && (!F.cidades.size || F.cidades.has(i.cidade)) && (!F.bairros.size || F.bairros.has(i.bairro)) && (!F.regioes.size || F.regioes.has(i.regiao)) && (!F.clientes.size || F.clientes.has(r.c)); }), pacotes = soma(rows, r => r.q), receita = pacotes * TARIFA;
     /* clientes */
     const cli = new Map(); for (const r of rows) cli.set(r.c, (cli.get(r.c) || 0) + r.q);
     const ult = diasEntre(addDias(F.fim, -13), F.fim), serie = new Map(); for (const r of ds.dia) if (r.d >= ult[0] && r.d <= F.fim) { const a = serie.get(r.c) || {}; a[r.d] = (a[r.d] || 0) + r.q; serie.set(r.c, a); }

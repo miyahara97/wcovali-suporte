@@ -11,7 +11,9 @@ import * as auth from './auth.js';
 import { SEMANAS } from './config.js';
 /* cliente do iMile agrupado por marca: MARISA830, MARISA 43 -> Marisa; KWAI W2D FM -> Kwai; TikTok_BRA_L2L pick up -> TikTok */
 const MARCAS = { MARISA: 'Marisa', KWAI: 'Kwai', TIKTOK: 'TikTok', SHEIN: 'Shein' };
-const marca = c => { const k = String(c || '').toUpperCase().match(/^[A-Z]+/); return (k && MARCAS[k[0]]) || String(c || 'Sem cliente').trim(); };
+export const CLIENTES = Object.values(MARCAS);
+export const REGIAO_MARISA = 'SP Metro - Leste';   // lojas Marisa (sem seller no iMile) ficam nesta região
+export const marca = c => { const k = String(c || '').toUpperCase().match(/^[A-Z]+/); return (k && MARCAS[k[0]]) || String(c || 'Sem cliente').trim(); };
 import { gerarDemo } from './demo.js';
 
 const HIST_DIAS = 7 * SEMANAS + 7;

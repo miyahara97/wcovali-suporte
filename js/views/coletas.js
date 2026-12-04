@@ -2,14 +2,13 @@
    comparativo (altas e quedas) e sellers em queda. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
-import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso } from '../coleta.js';
+import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso, REGIAO_MARISA } from '../coleta.js';
 import { opcoes, baseRotas } from '../modelo.js';
-import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS as CAMPOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
 import { esc, cor, card, grid, faixaDemo, prog, botaoExcel, EXPORTA } from '../ui.js';
 import { hhmm } from '../modelo.js';
 
-const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros', 'regioes', 'clientes'];
 const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const nomeOp = o => String(o || '').replace(/^CWL/, 'WCL').trim() || 'Sem nome no iMile';   // motorista = quem bipou; CWL e WCL são o mesmo
 const br = s => s.slice(8) + '/' + s.slice(5, 7), vazio = s => s.size === 0, brl = f.brl2;
@@ -31,7 +30,7 @@ export default ({ S, C, depois, atualizado }) => {
     const ds = await carga(); if (!document.getElementById('cl')) return;
     // lista de motoristas = quem bipou na base (mesma chave do filtro), não o cadastro de rotas
     const motoristas = [...new Set([...ds.dia.map(r => nomeOp(r.o)), ...F.motoristas])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    raiz.innerHTML = barraFiltros(CAMPOS, { ...opc, motoristas, clientes: [...new Set([...ds.dia.map(r => r.c), ...F.clientes])].sort((a, b) => a.localeCompare(b, 'pt-BR')) }) + '<div id="res"></div>';
+    raiz.innerHTML = barraFiltros(CAMPOS, { ...opc, motoristas }) + '<div id="res"></div>';
     solta(); solta = ligaFiltros(raiz, CAMPOS, pinta);
     pinta();
   }
@@ -42,7 +41,7 @@ export default ({ S, C, depois, atualizado }) => {
     /* seller fora da base de rotas (lojas Marisa, drop off): região = a que o motorista que bipou mais coleta */
     const cont = new Map(); for (const r of ds.dia) { const g = (base.get(r.s) || {}).regiao; if (!g) continue; const k = nomeOp(r.o); let x = cont.get(k); if (!x) cont.set(k, x = new Map()); x.set(g, (x.get(g) || 0) + r.q); }
     const regMot = new Map([...cont].map(([k, x]) => [k, [...x].sort((a, b) => b[1] - a[1])[0][0]]));
-    const regiao = r => (base.get(r.s) || {}).regiao || regMot.get(nomeOp(r.o)) || 'Sem região';
+    const regiao = r => (base.get(r.s) || {}).regiao || (r.c === 'Marisa' ? REGIAO_MARISA : regMot.get(nomeOp(r.o))) || 'Sem região';
     const passa = r => { const i = info(r.s); return (vazio(F.motoristas) || F.motoristas.has(nomeOp(r.o))) && (vazio(F.sellers) || F.sellers.has(r.s)) && (vazio(F.cidades) || F.cidades.has(i.cidade)) && (vazio(F.bairros) || F.bairros.has(i.bairro)) && (vazio(F.regioes) || F.regioes.has(regiao(r))) && (vazio(F.clientes) || F.clientes.has(r.c)); };
     const todas = ds.dia.filter(passa), rows = todas.filter(r => r.d >= F.ini && r.d <= F.fim), dias = diasEntre(F.ini, F.fim);
     if (!rows.length && (F.motoristas.size || F.sellers.size)) {

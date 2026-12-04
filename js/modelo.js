@@ -1,5 +1,5 @@
 /* Cruza a base de rotas (seller -> motorista, endereço) com as coletas e a previsão. Telas só desenham o resultado. */
-import { diasEntre, previsaoDia, soma } from './coleta.js';
+import { diasEntre, previsaoDia, soma, CLIENTES, REGIAO_MARISA } from './coleta.js';
 
 const SEM_ROTA = '(sem rota)';
 const nomeMotorista = n => !n ? SEM_ROTA : /^WCL\s*-/i.test(n) ? n : 'WCL - ' + n;
@@ -19,8 +19,8 @@ const vazio = s => !s || s.size === 0;
 /* f = { ini, fim, motoristas:Set, sellers:Set, cidades:Set, bairros:Set, clientes:Set } (Set vazio = todos) */
 export function calcula(S, ds, f) {
   const base = baseRotas(S), dias = diasEntre(f.ini, f.fim);
-  const info = id => base.get(id) || { id, nome: 'Seller ' + id, end: '', cidade: '', bairro: '', cep: '', regiao: '', motorista: SEM_ROTA };
-  const passa = i => (vazio(f.motoristas) || f.motoristas.has(i.motorista)) && (vazio(f.sellers) || f.sellers.has(i.id)) && (vazio(f.cidades) || f.cidades.has(i.cidade)) && (vazio(f.bairros) || f.bairros.has(i.bairro));
+  const info = id => base.get(id) || { id, nome: id ? 'Seller ' + id : 'Lojas Marisa (sem ID no iMile)', end: '', cidade: '', bairro: '', cep: '', regiao: id ? '' : REGIAO_MARISA, motorista: SEM_ROTA };
+  const passa = i => (vazio(f.motoristas) || f.motoristas.has(i.motorista)) && (vazio(f.sellers) || f.sellers.has(i.id)) && (vazio(f.cidades) || f.cidades.has(i.cidade)) && (vazio(f.bairros) || f.bairros.has(i.bairro)) && (vazio(f.regioes) || f.regioes.has(i.regiao));
   const porSeller = new Map(), get = id => { let x = porSeller.get(id); if (!x) { const i = info(id); if (!passa(i)) return null; porSeller.set(id, x = { ...i, prev: 0, col: 0, ult: null }); } return x; };
   const porData = new Map(), horas = new Map(), clientes = new Map();
   for (const r of ds.dia) {
@@ -55,7 +55,7 @@ export function calcula(S, ds, f) {
 }
 export const opcoes = S => {
   const b = [...baseRotas(S).values()], u = k => [...new Set(b.map(x => x[k]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-  return { motoristas: u('motorista'), cidades: u('cidade'), bairros: u('bairro'), regioes: u('regiao'), sellers: b.map(x => ({ v: x.id, t: x.nome + ' · ' + x.id })).sort((x, y) => x.t.localeCompare(y.t, 'pt-BR')) };
+  return { motoristas: u('motorista'), cidades: u('cidade'), bairros: u('bairro'), regioes: [...new Set([...u('regiao'), REGIAO_MARISA])].sort(), clientes: CLIENTES.slice().sort(), sellers: b.map(x => ({ v: x.id, t: x.nome + ' · ' + x.id })).sort((x, y) => x.t.localeCompare(y.t, 'pt-BR')) };
 };
 
 /* minutos desde 00:00 -> "HH:MM" */

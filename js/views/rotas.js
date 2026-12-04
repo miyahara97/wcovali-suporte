@@ -3,13 +3,13 @@ import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
 import { carregaPeriodo, addDias } from '../coleta.js';
 import { calcula, opcoes, hhmm } from '../modelo.js';
-import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import { localiza, coord, cepValido, naoAchados } from '../geo.js';
 import { criaMapa } from '../mapa.js';
 import { META } from '../config.js';
 import { esc, cor, card, grid, faixaDemo, botaoExcel, EXPORTA } from '../ui.js';
 
-const CAMPOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros'], LIM = 150, H = Array.from({ length: 16 }, (_, i) => i + 6);
+const CAMPOS = CAMPOS_TODOS, LIM = 150, H = Array.from({ length: 16 }, (_, i) => i + 6);
 const pct = v => v == null ? '<span class="mut">—</span>' : `<b class="${v >= META ? 'ok' : v >= META - 10 ? 'wn' : 'ruim'}">${f.n1(v)}%</b>`;
 const txt = v => v == null ? '—' : f.n1(v) + '%';
 const kpi = (l, v, s) => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s || ''}</span></div></div>`;

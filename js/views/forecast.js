@@ -3,11 +3,11 @@ import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
 import { carregaPeriodo, previsaoDia, faixaDia, addDias, hoje, soma } from '../coleta.js';
 import { baseRotas, opcoes } from '../modelo.js';
-import { F, barraFiltros, ligaFiltros } from '../filtros.js';
+import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
 import { card, grid, kpi, kpis, tabela, faixaDemo, esc, botaoExcel } from '../ui.js';
 
-const CAMPOS = ['motoristas', 'cidades', 'bairros'], DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], br = s => s.slice(8) + '/' + s.slice(5, 7);
+const CAMPOS = CAMPOS_TODOS.filter(k => k !== 'periodo' && k !== 'clientes'), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], br = s => s.slice(8) + '/' + s.slice(5, 7);
 const dow = s => DOW[new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8), 12).getDay()];
 let solta = () => {};
 export const sai = () => solta();
@@ -15,7 +15,7 @@ export const sai = () => solta();
 export default ({ S, C, depois, atualizado }) => {
   const base = baseRotas(S), opc = opcoes(S), nome = id => (base.get(id) || {}).nome || ('Seller ' + id);
   depois(() => { const raiz = document.getElementById('fc'); raiz.innerHTML = barraFiltros(CAMPOS, opc) + '<div id="res"></div>'; solta = ligaFiltros(raiz, CAMPOS, pinta); pinta(); });
-  const passa = id => { const i = base.get(id) || { motorista: '(sem rota)', cidade: '', bairro: '' }; return (!F.motoristas.size || F.motoristas.has(i.motorista)) && (!F.cidades.size || F.cidades.has(i.cidade)) && (!F.bairros.size || F.bairros.has(i.bairro)); };
+  const passa = id => { const i = base.get(id) || { motorista: '(sem rota)', cidade: '', bairro: '' }; return (!F.motoristas.size || F.motoristas.has(i.motorista)) && (!F.sellers.size || F.sellers.has(id)) && (!F.regioes.size || F.regioes.has(i.regiao)) && (!F.cidades.size || F.cidades.has(i.cidade)) && (!F.bairros.size || F.bairros.has(i.bairro)); };
   const filtra = m => new Map([...m].filter(([id]) => passa(id)));
 
   async function pinta() {

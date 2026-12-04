@@ -4,6 +4,8 @@ import { iso, addDias, paraData, hoje } from './coleta.js';
 
 export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), regioes: new Set(), clientes: new Set() };
 const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', ult7: 'Últimos 7 dias', ult30: 'Últimos 30 dias', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
+/* mesmo conjunto de filtros em todas as telas (Previsão e Visão geral sem período: são do futuro / de hoje) */
+export const CAMPOS_TODOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros', 'regioes', 'clientes'];
 const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', regioes: 'Região', clientes: 'Cliente' };
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
