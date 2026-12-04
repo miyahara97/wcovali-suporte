@@ -98,7 +98,8 @@ export function ligaFiltros(root, campos, onChange) {
     if (t.classList.contains('fl-q')) { const q = t.value.toLowerCase(); fl.querySelectorAll('.fl-l label').forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); }); return; }
     if (t.type === 'checkbox') { const s = F[fl.dataset.f]; if (t.checked) s.add(t.value); else s.delete(t.value); muda(); }
   });
-  const fora = e => { const fl = e.target.closest && e.target.closest('.fl'); bar.querySelectorAll('.fl-p:not([hidden])').forEach(p => { if (p.parentElement !== fl) { p.hidden = true; p.parentElement.querySelector('.fl-b').setAttribute('aria-expanded', 'false'); } }); }   // fecha a caixa aberta em qualquer clique fora dela (inclusive no vazio da barra), tecla = e => { if (e.key === 'Escape') fecha(); };
+  /* fecha a caixa aberta em qualquer clique fora dela (inclusive no vazio da barra) */
+  const fora = e => { const fl = e.target.closest && e.target.closest('.fl'); bar.querySelectorAll('.fl-p:not([hidden])').forEach(p => { if (p.parentElement !== fl) { p.hidden = true; p.parentElement.querySelector('.fl-b').setAttribute('aria-expanded', 'false'); } }); }, tecla = e => { if (e.key === 'Escape') fecha(); };
   document.addEventListener('pointerdown', fora); document.addEventListener('keydown', tecla);
   return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', tecla); };
 }
