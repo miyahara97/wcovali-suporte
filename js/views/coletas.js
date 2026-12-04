@@ -110,7 +110,7 @@ export default ({ S, C, depois, atualizado }) => {
 
     Ch.limpa();
     const hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);
-    Ch.barras(document.getElementById('c-d'), { labels: dias.map(br), series: [{ name: 'Coletado', color: C.c1, data: dias.map(d => porDia.get(d) || 0) }], fmt: f.n, minX: 36, h: 190, legend: false, rotulos: true, aria: 'Pacotes por dia' });
+    Ch.barras(document.getElementById('c-d'), { labels: diasCol.map(br), series: [{ name: 'Coletado', color: C.c1, data: diasCol.map(d => porDia.get(d)) }], fmt: f.n, minX: 36, h: 190, legend: false, rotulos: true, aria: 'Pacotes por dia' });
     Ch.linha(document.getElementById('c-a'), { labels: Array.from({ length: Math.max(diaFim, nAnt) }, (_, i) => String(i + 1)), series: [{ name: 'Este mês', color: C.c1, data: cur.slice(0, diaFim), area: true }, { name: 'Mês anterior', color: C.c4, data: ant, dash: true }], fmt: f.n, minX: 20, h: 190, aria: 'Acumulado do mês' });
     const acH = d => { const p = new Map(); for (const r of ds.hora) if (r.d === d) p.set(r.h, (p.get(r.h) || 0) + r.q); let a = 0; return H.map(h => (a += p.get(h) || 0)); };
     const hAgora = F.fim === iso(new Date()) ? new Date().getHours() : 99, hj = acH(F.fim).filter((_, i) => H[i] <= hAgora);
