@@ -36,6 +36,28 @@ export async function decifra(caminho) {
   return abre(b2u(k), await getJSON(caminho));
 }
 export const sellers = () => ler(SELK);
+
+/* Cadastro de acesso feito no navegador do admin: perfil cifrado com a chave dos dados e, se houver senha,
+   a chave dos dados embrulhada pela senha nova. Só o resultado cifrado vai para a nuvem. */
+async function cifra(k, bytes) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv: u2b(iv), ct: u2b(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, bytes))) };
+}
+export async function cifraAcesso({ login, nome, tel, role, ativo, senha }) {
+  const raw = b2u(localStorage.getItem(KEYK) || '');
+  if (raw.length !== 32) throw new Error('Sessão sem chave dos dados: entre de novo.');
+  if (!ROLES.includes(role)) throw new Error('Perfil inválido.');
+  const dk = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
+  const u = { login: norm(login), role, active: !!ativo, p: await cifra(dk, enc.encode(JSON.stringify({ name: nome, tel: tel || '' }))) };
+  if (senha) {
+    const D = await getJSON('data/users.json'), salt = crypto.getRandomValues(new Uint8Array(16));
+    const b = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveKey']);
+    const kk = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: D.iter, hash: 'SHA-256' }, b, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    const w = await cifra(kk, raw);
+    Object.assign(u, { salt: u2b(salt), iv: w.iv, key: w.ct });
+  }
+  return u;
+}
 export function sai() { try { localStorage.removeItem(SK); localStorage.removeItem(SELK); localStorage.removeItem(KEYK); } catch (e) { /* nada a limpar */ } }
 
 export async function entrar(login, pw) {

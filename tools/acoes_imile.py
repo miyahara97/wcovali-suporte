@@ -425,7 +425,31 @@ def acao_cadastro(p, raw):
     registra(f"{n} cadastro(s)", "-", "SUCESSO", "Dados do site gravados.")
 
 
-ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro}
+USERS = Path(__file__).resolve().parent.parent / "data" / "users.json"
+
+
+def acao_usuarios(p, raw):
+    """Grava acessos ja cifrados no navegador do admin (perfil e, se houver senha, a chave embrulhada)."""
+    D = json.loads(USERS.read_text(encoding="utf-8"))
+    por = {u["login"]: u for u in D["users"]}
+    for u in p.get("set") or []:
+        login = re.sub(r"\s+", "", str(u.get("login", ""))).lower()
+        if not login or u.get("role") not in ("admin", "colaborador", "ajudante", "motorista") or not isinstance(u.get("p"), dict):
+            raise ValueError(f"Acesso invalido: {login!r}")
+        campos = {"role": u["role"], "active": bool(u.get("active")), "p": u["p"]}
+        if u.get("key"):
+            campos.update(salt=u["salt"], iv=u["iv"], key=u["key"], _troca=False)
+        elif login not in por:
+            raise ValueError(f"Acesso novo sem senha: {login}")
+        por.setdefault(login, {"login": login, "created": time.strftime("%Y-%m-%dT%H:%M:%S")}).update(campos)
+        registra("Acesso", login, "SUCESSO", "gravado")
+    if not any(u["role"] == "admin" and u.get("active", True) for u in por.values()):
+        raise ValueError("Precisa sobrar ao menos um admin ativo.")
+    D["users"] = list(por.values())
+    USERS.write_text(json.dumps(D, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro, "usuarios": acao_usuarios}
 
 
 def main():
