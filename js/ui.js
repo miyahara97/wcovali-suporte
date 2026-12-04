@@ -34,6 +34,12 @@ export const tabela = (cols, rows, id) => `<div class="tw"${id ? ` id="${id}"` :
 
 /* ---- exportar tabela para Excel: botão no cabeçalho do cartão; a tela pode registrar os dados completos (ex.: base inteira) ---- */
 export const EXPORTA = new Map();
+/* tabela longa: linhas com class="extra" ficam escondidas até clicar em "Mostrar todos" (o Excel leva tudo) */
+export const MAX_LINHAS = 15;
+export const extra = i => i >= MAX_LINHAS ? ' extra' : '';
+export const botaoMais = (id, total) => total > MAX_LINHAS ? `<button type="button" class="btn mais" data-mais="${id}" data-n="${total}">Mostrar todos (${total})</button>` : '';
+document.addEventListener('click', e => { const b = e.target.closest('[data-mais]'); if (!b) return; const t = document.getElementById(b.dataset.mais); if (!t) return;
+  const curto = t.classList.toggle('aberto') === false; b.textContent = curto ? `Mostrar todos (${b.dataset.n})` : 'Mostrar só os 15 primeiros'; });
 export const botaoExcel = (id, nome = '') => `<button type="button" class="btn xl" data-xlsx="${id}" data-nome="${nome}" title="Baixar esta tabela em Excel">Exportar Excel</button>`;
 export async function exporta(id, nome) {
   const { baixarXlsx, daTabela } = await import('./xlsx.js');

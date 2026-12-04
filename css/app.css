@@ -227,3 +227,5 @@ select.inp option{background:var(--card);color:var(--tx)}
 .tw-fit th.r,.tw-fit td.r{text-align:center}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg .btn{padding:6px 10px;font-size:.78rem}
 .cmp-f{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+/* tabelas longas: 15 primeiras linhas, o resto com "Mostrar todos" */
+.tw:not(.aberto) tr.extra{display:none}.btn.mais{margin:10px auto 0;display:flex}

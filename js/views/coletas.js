@@ -1,12 +1,12 @@
 /* Coletas: análise do que foi coletado. Por motorista (dias, pacotes, receita), ritmo do mês, intensidade por hora,
-   comparativo (altas e quedas) e sellers em queda. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
+   comparativo (altas e quedas), maiores e coletado por cliente e por motorista. Os filtros valem para tudo e o botão "Limpar filtros" volta ao padrão. */
 import * as f from '../fmt.js';
 import * as Ch from '../charts.js';
 import { carregaPeriodo, soma, diasEntre, addDias, paraData, iso, REGIAO_MARISA } from '../coleta.js';
 import { opcoes, baseRotas } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS as CAMPOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
-import { esc, cor, card, grid, faixaDemo, prog, botaoExcel, EXPORTA } from '../ui.js';
+import { esc, cor, card, grid, faixaDemo, prog, botaoExcel, botaoMais, extra, EXPORTA } from '../ui.js';
 import { hhmm } from '../modelo.js';
 
 const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -70,7 +70,6 @@ export default ({ S, C, depois, atualizado }) => {
     if (n <= 35) for (const r of todas) if (r.d >= pAnt[0] && r.d <= pAnt[1]) antes.set(r.s, (antes.get(r.s) || 0) + r.q);
     const queda = [...antes].filter(([, a]) => a >= 10).map(([id, a]) => { const c = atual.get(id) || 0; return { id, a, c, v: (c - a) / a * 100, d: c - a }; }).filter(x => x.v <= -25).sort((x, y) => x.d - y.d).slice(0, 6);
 
-    const linhasDia = dias.filter(d => porDia.has(d)).reverse().map(d => { const q = porDia.get(d); return `<tr><td><b>${br(d)}</b> <span class="mut">${DOW[paraData(d).getDay()]}</span></td><td class="num r">${f.n(q)}</td><td class="num r">${f.n(sellersDia.get(d).size)}</td><td class="num r">${brl(q * TARIFA)}</td></tr>`; }).join('');
     /* quem bipou (motorista real do iMile) x dia, com total; CWL e WCL são o mesmo motorista */
     const diasCol = dias.filter(d => porDia.has(d)), op = new Map(), opSel = new Map();
     for (const r of rows) {
@@ -81,8 +80,8 @@ export default ({ S, C, depois, atualizado }) => {
       sel: [...opSel.get(nome)].map(([id, m]) => ({ ...info(id), m, t: soma([...m.values()], v => v) })).sort((a, b) => b.t - a.t) })).sort((a, b) => b.t - a.t);
     const celDias = m => diasCol.map(d => `<td class="num r">${m.get(d) ? f.n(m.get(d)) : '–'}</td>`).join('');
     const linhasOp = ops.map((x, i) => { const aberto = F.motoristas.has(x.nome);
-      return `<tr class="op" data-i="${i}" tabindex="0" style="cursor:pointer" aria-expanded="${aberto}"><td><span class="seta">${aberto ? '▾' : '▸'}</span> <b>${esc(x.nome)}</b> <span class="mut">${x.sel.length} sellers</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`
-        + x.sel.map(s => `<tr class="op-s" data-p="${i}"${aberto ? '' : ' hidden'}><td style="padding-left:18px"><b>${esc(s.nome)}</b><br><small class="mut">${esc([s.end, s.bairro, s.cidade, s.cep && 'CEP ' + s.cep].filter(Boolean).join(' · '))}</small></td><td class="num r">${f.n(s.t)}</td>${celDias(s.m)}</tr>`).join(''); }).join('');
+      return `<tr class="op${extra(i)}" data-i="${i}" tabindex="0" style="cursor:pointer" aria-expanded="${aberto}"><td><span class="seta">${aberto ? '▾' : '▸'}</span> <b>${esc(x.nome)}</b> <span class="mut">${x.sel.length} sellers</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`
+        + x.sel.map(s => `<tr class="op-s${extra(i)}" data-p="${i}"${aberto ? '' : ' hidden'}><td style="padding-left:18px"><b>${esc(s.nome)}</b><br><small class="mut">${esc([s.end, s.bairro, s.cidade, s.cep && 'CEP ' + s.cep].filter(Boolean).join(' · '))}</small></td><td class="num r">${f.n(s.t)}</td>${celDias(s.m)}</tr>`).join(''); }).join('');
     /* comparativo: período atual x anterior de mesmo tamanho, por seller/motorista/cliente/região; altas ou quedas, top 10 */
     const DIM = { s: r => r.s, m: r => nomeOp(r.o), c: r => r.c, r: regiao };
     const comparativo = () => { if (n > 35) return []; const k = DIM[cmpK], A = new Map(), B = new Map();
@@ -94,19 +93,16 @@ export default ({ S, C, depois, atualizado }) => {
     const cli = new Map(), cliSel = new Map(); for (const r of rows) { let x = cli.get(r.c); if (!x) cli.set(r.c, x = new Map()); x.set(r.d, (x.get(r.d) || 0) + r.q); (cliSel.get(r.c) || cliSel.set(r.c, new Set()).get(r.c)).add(r.s); }
     const clis = [...cli].map(([nome, m]) => ({ nome, m, t: soma([...m.values()], v => v), s: cliSel.get(nome).size })).sort((a, b) => b.t - a.t);
     const linhasCli = clis.map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="mut">${x.s} sellers · ${f.n1(x.t / (total || 1) * 100)}%</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`).join('');
-    const linhasQueda = queda.map(x => `<tr><td><b>${esc(info(x.id).nome)}</b><br><small class="mut">${esc(info(x.id).motorista)}</small></td><td class="num r">${f.n(x.a)}</td><td class="num r">${f.n(x.c)}</td><td class="r"><span class="delta dn">▼ ${f.n1(Math.abs(x.v))}%</span></td></tr>`).join('');
 
     el.innerHTML = faixaDemo(ds) + (aviso ? `<p class="note" role="status">${esc(aviso)}</p>` : '') + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
       + grid(
-        card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6'),
+        card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6', botaoExcel('t-dia', 'Coletas por dia')),
         card('Ritmo do mês', 'Acumulado dia a dia, este mês x mês anterior', '<div id="c-a"></div>', 'g6'),
-        card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g12'),
-        card('Comparativo', n <= 35 ? `Maiores altas e quedas de pacotes x ${br(pAnt[0])}–${br(pAnt[1])} (período anterior de mesmo tamanho)` : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="cmp-f">${botoes('cmp-t', [['up', 'Maiores altas'], ['dn', 'Maiores quedas']], cmpT)}${botoes('cmp-k', [['s', 'Sellers'], ['m', 'Motoristas'], ['c', 'Clientes'], ['r', 'Região']], cmpK)}</div><div class="tw tw-x" id="t-cmp"><table><thead><tr><th>Nome</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Diferença</th></tr></thead><tbody>${linhasCmp()}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g12', n <= 35 ? botaoExcel('t-cmp', 'Comparativo') : ''),
-        card('Sellers em queda', n <= 35 ? 'Mais de 25% abaixo do período anterior de mesmo tamanho' : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="tw tw-x" id="t-queda"><table><thead><tr><th>Seller</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Variação</th></tr></thead><tbody>${linhasQueda || '<tr><td colspan="4" class="vazio">Nenhum seller em queda relevante.</td></tr>'}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g6', n <= 35 ? botaoExcel('t-queda', 'Sellers em queda') : ''),
+        card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g6'),
         card('Maiores', 'Top 10 do período', '<div id="c-s"></div>', 'g6', `<div class="seg" id="top-k">${[['s', 'Sellers'], ['m', 'Motoristas'], ['c', 'Clientes'], ['r', 'Região']].map(([k, t]) => `<button type="button" class="btn${k === topK ? ' pri' : ''}" data-k="${k}">${t}</button>`).join('')}</div>`),
-        card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')),
+        card('Comparativo', n <= 35 ? `Maiores altas e quedas de pacotes x ${br(pAnt[0])}–${br(pAnt[1])} (período anterior de mesmo tamanho)` : 'Disponível para períodos de até 35 dias', n <= 35 ? `<div class="cmp-f">${botoes('cmp-t', [['up', 'Maiores altas'], ['dn', 'Maiores quedas']], cmpT)}${botoes('cmp-k', [['s', 'Sellers'], ['m', 'Motoristas'], ['c', 'Clientes'], ['r', 'Região']], cmpK)}</div><div class="tw tw-x" id="t-cmp"><table><thead><tr><th>Nome</th><th class="r">Antes</th><th class="r">Agora</th><th class="r">Diferença</th></tr></thead><tbody>${linhasCmp()}</tbody></table></div>` : '<p class="vazio">Escolha um período de até 35 dias.</p>', 'g12', n <= 35 ? botaoExcel('t-cmp', 'Comparativo') : ''),
         card('Coletado por cliente e dia', 'Clientes do iMile agrupados por marca (Marisa, TikTok, Kwai, Shein) · total, sellers, participação e cada dia', `<div class="tw tw-fit" id="t-cli"><table><thead><tr><th>Cliente</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasCli || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-cli', 'Coletado por cliente e dia')),
-        card('Por dia', 'Pacotes, sellers e receita', `<div class="tw tw-x" id="t-dia"><table><thead><tr><th>Dia</th><th class="r">Pacotes</th><th class="r">Sellers</th><th class="r">Receita</th></tr></thead><tbody>${linhasDia || '<tr><td colspan="4" class="vazio">Sem coletas.</td></tr>'}</tbody></table></div>`, 'g12', botaoExcel('t-dia', 'Coletas por dia')));
+        card('Coletado por motorista e dia', 'Quem bipou no iMile · clique no motorista para ver os sellers coletados (endereço, bairro, CEP e dia)', `<div class="tw tw-fit" id="t-op"><table><thead><tr><th>Motorista</th><th class="r">Total</th>${diasCol.map(d => `<th class="r">${d.slice(8)}<br><small>${d.slice(5, 7)}</small></th>`).join('')}</tr></thead><tbody>${linhasOp || '<tr><td colspan="2" class="vazio">Sem coletas no período.</td></tr>'}</tbody></table></div>${botaoMais('t-op', ops.length)}`, 'g12', botaoExcel('t-op', 'Coletado por motorista e dia')));
 
     Ch.limpa();
     const hm = new Map(); for (const r of ds.hora) if (r.d >= F.ini && r.d <= F.fim) hm.set(r.h, (hm.get(r.h) || 0) + r.q);

@@ -37,8 +37,8 @@ export default ({ S, C, depois, atualizado }) => {
       kpi('Seller de maior volume no pico', esc(nome(topId)), '', f.n(Math.round(topQ)) + ' pacotes previstos'),
       kpi('Acurácia recente', acc == null ? '—' : f.p(acc), '', 'previsto x realizado'))
     + grid(
-      card('Volume previsto', 'Próximos dias de operação', '<div id="c-prev"></div>', 'g8'),
-      card('Próximos 7 dias', 'Faixa = menor e maior volume nos mesmos dias da semana', tabela([['Dia'], ['Previsto', 'r'], ['Receita', 'r'], ['Faixa', 'r'], ['Sellers', 'r']], rows, 't-prox'), 'g4', botaoExcel('t-prox', 'Previsao proximos 7 dias')),
+      card('Volume previsto', 'Próximos dias de operação', '<div id="c-prev"></div>', 'g7'),
+      card('Próximos 7 dias', 'Faixa = menor e maior volume nos mesmos dias da semana', tabela([['Dia'], ['Previsto', 'r'], ['Receita', 'r'], ['Faixa', 'r'], ['Sellers', 'r']], rows, 't-prox'), 'g5', botaoExcel('t-prox', 'Previsao proximos 7 dias')),
       card('Previsto x realizado', 'Últimos 15 dias', '<div id="c-real"></div>', 'g12'));
     Ch.limpa();
     Ch.barras(document.getElementById('c-prev'), { labels: P.map(x => br(x.d)), series: [{ name: 'Previsto', color: C.c1, data: P.map(x => Math.round(x.tot)) }], fmt: f.n, minX: 40, h: 200, legend: false, aria: 'Volume previsto por dia' });
