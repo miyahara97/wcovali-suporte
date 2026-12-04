@@ -29,7 +29,9 @@ export default ({ S, C, depois, atualizado }) => {
   async function monta() {
     const raiz = document.getElementById('cl'); if (!raiz) return;
     const ds = await carga(); if (!document.getElementById('cl')) return;
-    raiz.innerHTML = barraFiltros(CAMPOS, opc) + '<div id="res"></div>';
+    // lista de motoristas = quem bipou na base (mesma chave do filtro), não o cadastro de rotas
+    const motoristas = [...new Set([...ds.dia.map(r => nomeOp(r.o)), ...F.motoristas])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    raiz.innerHTML = barraFiltros(CAMPOS, { ...opc, motoristas }) + '<div id="res"></div>';
     solta(); solta = ligaFiltros(raiz, CAMPOS, pinta);
     pinta();
   }
