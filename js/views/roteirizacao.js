@@ -94,7 +94,9 @@ export default ({ S }) => {
     // ordem de coleta de todos (a coluna da tabela vale mesmo com o mapa filtrado)
     const por = new Map(); ordem = new Map();
     const sem = new Map();
-    for (const r of L0) { const ll = coord(cepValido(r.cep)), g = ll ? por : sem; (g.get(r.motorista) || g.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
+    const vistos = new Map();   // CEPs com a mesma coordenada: espalha em espiral para nenhum pino ficar escondido
+    const espalha = c => { if (!c) return c; const k = c[0].toFixed(5) + ',' + c[1].toFixed(5), n = vistos.get(k) || 0; vistos.set(k, n + 1); if (!n) return c; const t = n * 2.399963, d = .0009 * Math.sqrt(n); return [c[0] + Math.sin(t) * d, c[1] + Math.cos(t) * d]; };
+    for (const r of L0) { const ll = espalha(coord(cepValido(r.cep))), g = ll ? por : sem; (g.get(r.motorista) || g.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
     const rotas = [...new Set([...por.keys(), ...sem.keys()])].map(m => { const o = ordena(por.get(m) || []), fim = (sem.get(m) || []).sort((a, b) => cepN(a.r) - cepN(b.r));
       [...o, ...fim].forEach((p, i) => ordem.set(chave(p.r), i + 1)); return { m, o }; });
     const el = document.getElementById('rz-map'); if (!el || criando) return;
