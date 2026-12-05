@@ -80,10 +80,10 @@ export default ({ S }) => {
     el.innerHTML = `<div id="rz-run"></div>
       ${grid(card('Base de Roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
           ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <span class="mut">clique numa linha marcada para trocar todos</span> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
-          <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:70px"><col style="width:90px"><col style="width:26%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="c" title="Posição na ordem de coleta do motorista">Ordem</th><th class="c" title="Pacotes por dia nas últimas duas semanas">Média de duas semanas</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de Roteirização')),
-        card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'))}
+          <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:70px"><col style="width:90px"><col style="width:26%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="c" title="Posição na ordem de coleta do motorista">Ordem</th><th class="c" title="Pacotes por dia nas últimas duas semanas">Média de duas semanas</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de Roteirização')))}
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
         <label class="rz-lp">${LUPA}<input id="rz-q" class="inp" placeholder="Buscar motorista…" aria-label="Buscar motorista" autocomplete="off"></label><div id="rz-op"></div></form></dialog>`;
+    document.getElementById('rz-hi').innerHTML = grid(card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'));
     EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem', 'Ordem', 'Média de duas semanas'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base', ordem.get(chave(r)) || '', media.has(String(r.id)) ? +media.get(String(r.id)).toFixed(1) : '']) }));
     liga(L, vis, validos);
   }
@@ -164,5 +164,5 @@ export default ({ S }) => {
       for (const k of sel) { alterados.delete(k); removidos.add(k); } sel.clear(); pinta(); salva([], del);
     };
   }
-  return '<div id="rz"><p class="vazio">Carregando…</p></div><div id="rz-mc"></div>';
+  return '<div id="rz"><p class="vazio">Carregando…</p></div><div id="rz-mc"></div><div id="rz-hi"></div>';
 };
