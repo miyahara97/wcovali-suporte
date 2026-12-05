@@ -78,7 +78,7 @@ export default ({ S }) => {
 
     desenhaMapa(L, validos, lista); // ordem é calculada antes do primeiro await
     el.innerHTML = `<div id="rz-run"></div>
-      ${grid(card('Base de Roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+      ${grid(card('Base de Roteirização', 'Clique nas linhas para selecionar e use Trocar motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
           ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></span>` : ''}</div>
           <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:70px"><col style="width:90px"><col style="width:26%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="c" title="Posição na ordem de coleta do motorista">Ordem</th><th class="c" title="Pacotes por dia nas últimas duas semanas">Média de duas semanas</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${sel.size ? `<div class="rz-bar"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></div>` : ''}${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de Roteirização')))}
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
@@ -152,8 +152,7 @@ export default ({ S }) => {
     $('rz-tab').onclick = e => {
       if (e.target.id === 'rz-mais') { mostrar += 400; return pinta(); }
       const tr = e.target.closest('tr[data-k]'); if (!tr) return;
-      if ('ck' in e.target.dataset) { sel.has(tr.dataset.k) ? sel.delete(tr.dataset.k) : sel.add(tr.dataset.k); return pinta(); }
-      abre(sel.has(tr.dataset.k) && sel.size > 1 ? [...sel] : [tr.dataset.k]);
+      sel.has(tr.dataset.k) ? sel.delete(tr.dataset.k) : sel.add(tr.dataset.k); pinta();   // clicar na linha seleciona; o botão Trocar motorista abre a troca
     };
     $('rz-tab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr[data-k]')) e.target.click(); };
     const trs = () => abre([...sel]), lp = () => { sel.clear(); pinta(); }, rm = () => {
