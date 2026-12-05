@@ -23,6 +23,26 @@ const atualizado = ds => {
   e.parentElement.dataset.s = idade <= 45 ? 'ok' : idade <= 120 ? 'warn' : 'bad';
 };
 
+/* Toda tabela: clicar no título ordena (A-Z, de novo Z-A), sem seta. A ordem escolhida volta quando a tela redesenha
+   a tabela (achada pelo id do contêiner + coluna). ponytail: ordena só as linhas já desenhadas ("Mostrar mais" fica de fora). */
+const ORD = new Map(), txt = (tr, i) => tr.children[i]?.textContent.trim() || '';
+const num = v => /^[-+−]?[\d.]+(,\d+)?%?$/.test(v) ? +v.replace(/[.%]/g, '').replace(',', '.').replace('−', '-') : NaN;
+function ordenaTab(tb, i, dir) {
+  const rs = [...tb.rows].filter(r => r.children.length > i);
+  rs.sort((a, b) => { const x = txt(a, i), y = txt(b, i), nx = num(x), ny = num(y);
+    return dir * (!isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y, 'pt-BR', { numeric: true, sensitivity: 'base' })); });
+  tb.append(...rs, ...[...tb.rows].filter(r => !rs.includes(r)));
+}
+const idTab = t => (t.closest('[id]')?.id || '') + ':' + [...document.querySelectorAll('table')].indexOf(t);
+document.addEventListener('click', e => {
+  const th = e.target.closest('thead th'); if (!th || th.querySelector('input,button,select') || e.target.closest('input,button,select')) return;
+  const t = th.closest('table'), tb = t.tBodies[0]; if (!tb) return;
+  const k = t.closest('[id]')?.id || idTab(t), o = ORD.get(k), dir = o && o.i === th.cellIndex ? -o.dir : 1;
+  ORD.set(k, { i: th.cellIndex, dir }); ordenaTab(tb, th.cellIndex, dir);
+});
+new MutationObserver(() => { for (const [k, o] of ORD) { const t = document.getElementById(k)?.querySelector('table'); if (t?.tBodies[0] && t.dataset.ord !== String(t.tBodies[0].rows.length) + o.i + o.dir) { t.dataset.ord = String(t.tBodies[0].rows.length) + o.i + o.dir; ordenaTab(t.tBodies[0], o.i, o.dir); } } })
+  .observe(document.body, { childList: true, subtree: true });
+
 export function inicia(sessao) {
   S = sessao;
   S.sellers = auth.sellers();
