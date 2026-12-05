@@ -96,22 +96,22 @@ export default ({ S }) => {
       fm.onchange = () => { focoMot = fm.value; ajustar = true; desenhaMapa(...ult); }; }
     // ordem de coleta de todos (a coluna da tabela vale mesmo com o mapa filtrado)
     const por = new Map(); ordem = new Map();
-    for (const r of L0) { const ll = coord(cepValido(r.cep)); if (ll) (por.get(r.motorista) || por.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
-    const rotas = [...por].map(([m, P]) => { const o = ordena(P); o.forEach((p, i) => ordem.set(chave(p.r), i + 1)); return { m, o }; });
+    const sem = new Map();
+    for (const r of L0) { const ll = coord(cepValido(r.cep)), g = ll ? por : sem; (g.get(r.motorista) || g.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
+    const rotas = [...new Set([...por.keys(), ...sem.keys()])].map(m => { const o = ordena(por.get(m) || []), fim = (sem.get(m) || []).sort((a, b) => cepN(a.r) - cepN(b.r));
+      [...o, ...fim].forEach((p, i) => ordem.set(chave(p.r), i + 1)); return { m, o }; });
     const el = document.getElementById('rz-map'); if (!el || criando) return;
     if (!mapa) { criando = true; mapa = await criaMapa(el, true); criando = false; if (!mapa) return; camada = window.L.layerGroup().addTo(mapa.mapa); mapa.mapa.on('zoomend', () => desenhaMapa(...ult)); ajustar = true; }
     camada.clearLayers();
-    const z = mapa.mapa.getZoom(), vis = rotas.filter(x => !focoMot || x.m === focoMot), n = vis.reduce((s, x) => s + x.o.length, 0), num = n <= 60 || z >= 13;
+    const z = mapa.mapa.getZoom(), vis = rotas.filter(x => !focoMot || x.m === focoMot);
     const W = window.L;
     for (const { m, o } of vis) {
       const c = cores.get(m) || '#888';
       if (o.length > 1) { W.polyline(o.map(p => p.ll), { color: '#fff', weight: 5, opacity: .7, interactive: false }).addTo(camada);
         W.polyline(o.map(p => p.ll), { color: c, weight: 2.5, opacity: .9, dashArray: focoMot ? null : '6 5', interactive: false }).addTo(camada); }
-      o.forEach((p, i) => {
-        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${o.length}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (i ? `<br>${f.n1(km(o[i - 1].ll, p.ll))} km da parada anterior` : '');
-        const rad = 4 + Math.min(6, Math.sqrt(p.q));
-        const mk = num ? W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [22, 22] }) })
-          : W.circleMarker(p.ll, { radius: rad, weight: 1.5, color: '#fff', fillColor: c, fillOpacity: .95 });
+      o.forEach((p, i) => { i = ordem.get(chave(p.r)) - 1;
+        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${o.length}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (i && o[i - 1] ? `<br>${f.n1(km(o[i - 1].ll, p.ll))} km da parada anterior` : '');
+        const mk = W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [18, 18] }) });
         mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(z + 2, 15), { duration: .6 })).addTo(camada);
       });
     }
@@ -164,5 +164,5 @@ export default ({ S }) => {
       for (const k of sel) { alterados.delete(k); removidos.add(k); } sel.clear(); pinta(); salva([], del);
     };
   }
-  return '<div id="rz-mc"></div><div id="rz"><p class="vazio">Carregando…</p></div>';
+  return '<div id="rz"><p class="vazio">Carregando…</p></div><div id="rz-mc"></div>';
 };
