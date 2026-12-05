@@ -32,7 +32,7 @@ let mapa = null;
 export const sai = () => { if (mapa) { mapa.destroi(); mapa = null; } };
 
 export default ({ S }) => {
-  let B, media = new Map(), ordem = new Map(), camada = null, focoMot = '', busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
+  let B, media = new Map(), ordem = new Map(), camada = null, busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
   setTimeout(carrega);
 
   async function carrega() {
@@ -43,7 +43,7 @@ export default ({ S }) => {
       for (const r of ds.dia) { dias.add(r.d); media.set(String(r.s), (media.get(String(r.s)) || 0) + r.q); }
       for (const [k, v] of media) media.set(k, v / Math.max(1, dias.size)); } catch (e) { /* sem coletas: média fica — */ }
     document.getElementById('rz-mc').innerHTML = grid(card('Mapa da roteirização', '<span id="rz-st">Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta</span>',
-      '<div class="rz-mf"><select id="rz-fm" class="inp" aria-label="Motorista no mapa"></select></div><div id="rz-map" role="img" aria-label="Mapa dos sellers por motorista e ordem de coleta"></div>', 'g12'));
+      '<div id="rz-map" role="img" aria-label="Mapa dos sellers por motorista e ordem de coleta"></div>', 'g12'));
     pinta();
   }
   const atual = () => B.sellers.filter(r => !removidos.has(chave(r))).map(r => alterados.get(chave(r)) || r)
@@ -76,7 +76,7 @@ export default ({ S }) => {
       <div><h4>Últimas alterações</h4><div class="tw" style="max-height:260px"><table><thead><tr><th>Quando</th><th>Quem</th><th>Seller</th><th>De → Para</th></tr></thead><tbody>${H.slice(-60).reverse().map(h => `<tr><td class="num">${quando(h.em)}</td><td>${esc(h.por)}</td><td>${esc(h.vendedor)}</td><td><small>${esc(h.de) || '—'} → <b>${esc(h.para) || 'removido'}</b></small></td></tr>`).join('')}</tbody></table></div></div></div>`
       : '<p class="vazio">Nenhuma alteração registrada ainda. As próximas trocas aparecem aqui com data e autor.</p>';
 
-    desenhaMapa(L, validos); // ordem é calculada antes do primeiro await
+    desenhaMapa(L, validos, lista); // ordem é calculada antes do primeiro await
     el.innerHTML = `<div id="rz-run"></div>
       ${grid(card('Base de Roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
           ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></span>` : ''}</div>
@@ -88,12 +88,9 @@ export default ({ S }) => {
     liga(L, vis, validos);
   }
 
-  async function desenhaMapa(L0, validos) {
-    ult = [L0, validos];
+  async function desenhaMapa(L0, validos, lista) {
+    if (busca !== ultBusca) { ajustar = true; ultBusca = busca; } ult = [L0, validos, lista];
     const mots = [...new Set(L0.map(r => r.motorista))].filter(m => validos.has(m)).sort(), cores = new Map(mots.map((m, i) => [m, cor(i)]));
-    const fm = document.getElementById('rz-fm');
-    if (fm && fm.options.length !== mots.length + 1) { fm.innerHTML = `<option value="">Todos os motoristas (${mots.length})</option>` + mots.map(m => `<option${m === focoMot ? ' selected' : ''}>${esc(m)}</option>`).join('');
-      fm.onchange = () => { focoMot = fm.value; ajustar = true; desenhaMapa(...ult); }; }
     // ordem de coleta de todos (a coluna da tabela vale mesmo com o mapa filtrado)
     const por = new Map(); ordem = new Map();
     const sem = new Map();
@@ -103,14 +100,14 @@ export default ({ S }) => {
     const el = document.getElementById('rz-map'); if (!el || criando) return;
     if (!mapa) { criando = true; mapa = await criaMapa(el, true); criando = false; if (!mapa) return; camada = window.L.layerGroup().addTo(mapa.mapa); mapa.mapa.on('zoomend', () => desenhaMapa(...ult)); ajustar = true; }
     camada.clearLayers();
-    const z = mapa.mapa.getZoom(), vis = rotas.filter(x => !focoMot || x.m === focoMot);
+    const z = mapa.mapa.getZoom(), mostra = new Set(lista.map(chave)), vis = rotas.map(x => ({ m: x.m, o: x.o.filter(p => mostra.has(chave(p.r))), tot: x.o.length })).filter(x => x.o.length);
     const W = window.L;
-    for (const { m, o } of vis) {
+    for (const { m, o, tot } of vis) {
       const c = cores.get(m) || '#888';
       if (o.length > 1) { W.polyline(o.map(p => p.ll), { color: '#fff', weight: 5, opacity: .7, interactive: false }).addTo(camada);
-        W.polyline(o.map(p => p.ll), { color: c, weight: 2.5, opacity: .9, dashArray: focoMot ? null : '6 5', interactive: false }).addTo(camada); }
-      o.forEach((p, i) => { i = ordem.get(chave(p.r)) - 1;
-        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${o.length}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (i && o[i - 1] ? `<br>${f.n1(km(o[i - 1].ll, p.ll))} km da parada anterior` : '');
+        W.polyline(o.map(p => p.ll), { color: c, weight: 2.5, opacity: .9, dashArray: vis.length > 1 ? '6 5' : null, interactive: false }).addTo(camada); }
+      o.forEach((p, j) => { const i = ordem.get(chave(p.r)) - 1;
+        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${tot}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (j ? `<br>${f.n1(km(o[j - 1].ll, p.ll))} km da parada anterior` : '');
         const mk = W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [18, 18] }) });
         mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(z + 2, 15), { duration: .6 })).addTo(camada);
       });
@@ -120,7 +117,7 @@ export default ({ S }) => {
     const ceps = L0.map(r => cepValido(r.cep)).filter(Boolean), st = document.getElementById('rz-st');
     if (!geoIniciado) { geoIniciado = true; localiza(ceps, (feito, total) => { if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta'; ajustar = feito >= total; pinta(); }); }
   }
-  let ajustar = false, geoIniciado = false, criando = false, ult;
+  let ajustar = false, geoIniciado = false, criando = false, ult, ultBusca = '';
 
   function salva(set, del) {
     const box = document.getElementById('rz-run'); box.className = 'aviso'; box.textContent = 'Salvando na base…';
