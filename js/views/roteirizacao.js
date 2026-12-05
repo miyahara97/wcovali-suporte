@@ -4,7 +4,10 @@
 import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
-import { norm, refoca, limpa, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
+import { carregaPeriodo, addDias, hoje } from '../coleta.js';
+import { localiza, coord, cepValido } from '../geo.js';
+import { criaMapa } from '../mapa.js';
+import { cor, norm, refoca, limpa, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
 
 const CAMPOS = ['id', 'vendedor', 'endereco', 'bairro', 'cidade', 'cep', 'motorista'];
 const chave = r => r.id ? 'ID:' + r.id : 'N:' + String(r.vendedor).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -13,14 +16,35 @@ const cepN = r => +String(r.cep || '').replace(/\D/g, '') || 0;
 const quando = s => s ? f.dataBR(s.slice(0, 10)) + ' ' + s.slice(11, 16) : '';
 const LUPA = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 
+/* Ordem de coleta por motorista: vizinho mais próximo, com o volume pesando um pouco no custo,
+   então sellers grandes tendem a ficar para o fim sem sacrificar a distância. Começa no ponto mais longe do maior seller.
+   ponytail: heurística gulosa O(n²) por motorista; trocar por 2-opt se as rotas ficarem com cruzamentos visíveis. */
+const km = (a, b) => { const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) * r / 2), y = (b[0] - a[0]) * r; return Math.hypot(x, y) * 6371; };
+export function ordena(P) {   // P: [{ll, q}] -> mesma lista na ordem de coleta
+  if (P.length < 2) return P.slice();
+  const qmax = Math.max(1, ...P.map(p => p.q)), maior = P.reduce((a, b) => b.q > a.q ? b : a);
+  const resto = P.slice(), out = [resto.splice(resto.indexOf(resto.reduce((a, b) => km(b.ll, maior.ll) > km(a.ll, maior.ll) ? b : a)), 1)[0]];
+  while (resto.length) { const u = out[out.length - 1].ll; let bi = 0, bc = Infinity;
+    resto.forEach((p, i) => { const c = km(u, p.ll) * (1 + .35 * p.q / qmax); if (c < bc) { bc = c; bi = i; } }); out.push(resto.splice(bi, 1)[0]); }
+  return out;
+}
+let mapa = null;
+export const sai = () => { if (mapa) { mapa.destroi(); mapa = null; } };
+
 export default ({ S }) => {
-  let B, busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
+  let B, media = new Map(), ordem = new Map(), camada = null, focoMot = '', busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
   setTimeout(carrega);
 
   async function carrega() {
     const el = document.getElementById('rz'); if (!el) return;
     try { B = await decifra('data/roteirizacao.json'); } catch (e) { el.innerHTML = '<p class="vazio">A base de roteirização ainda não foi enviada ao site (rode uma vez tools/semear_base.py).</p>'; return; }
-    B.hist ||= []; pinta();
+    B.hist ||= [];
+    try { const fim = addDias(hoje(), -1), ds = await carregaPeriodo(S, addDias(fim, -13), fim), dias = new Set();
+      for (const r of ds.dia) { dias.add(r.d); media.set(String(r.s), (media.get(String(r.s)) || 0) + r.q); }
+      for (const [k, v] of media) media.set(k, v / Math.max(1, dias.size)); } catch (e) { /* sem coletas: média fica — */ }
+    document.getElementById('rz-mc').innerHTML = grid(card('Mapa da roteirização', '<span id="rz-st">Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta</span>',
+      '<div class="rz-mf"><select id="rz-fm" class="inp" aria-label="Motorista no mapa"></select></div><div id="rz-map" role="img" aria-label="Mapa dos sellers por motorista e ordem de coleta"></div>', 'g12'));
+    pinta();
   }
   const atual = () => B.sellers.filter(r => !removidos.has(chave(r))).map(r => alterados.get(chave(r)) || r)
     .concat([...alterados.values()].filter(r => !B.sellers.some(x => chave(x) === chave(r))));
@@ -39,7 +63,7 @@ export default ({ S }) => {
     const tr = r => { const k = chave(r), h = ultimo.get(r.vendedor);
       return `<tr data-k="${esc(k)}" tabindex="0" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
       <td><b>${esc(r.vendedor)}</b><small class="mut">${esc(r.id)}</small>${r.intel ? '<small class="ri">Roteirização inteligente</small>' : ''}</td>
-      <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td>
+      <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td><td class="num c">${ordem.get(k) || '—'}</td><td class="num c">${media.has(String(r.id)) ? f.n1(media.get(String(r.id))) : '—'}</td>
       <td><span class="mt">${esc(r.motorista) || '<i>sem motorista</i>'}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>${h ? `<small class="mut">${esc(h.por)} · ${quando(h.em)}</small>` : ''}</td></tr>`; };
 
     // painel estratégico do histórico
@@ -52,16 +76,51 @@ export default ({ S }) => {
       <div><h4>Últimas alterações</h4><div class="tw" style="max-height:260px"><table><thead><tr><th>Quando</th><th>Quem</th><th>Seller</th><th>De → Para</th></tr></thead><tbody>${H.slice(-60).reverse().map(h => `<tr><td class="num">${quando(h.em)}</td><td>${esc(h.por)}</td><td>${esc(h.vendedor)}</td><td><small>${esc(h.de) || '—'} → <b>${esc(h.para) || 'removido'}</b></small></td></tr>`).join('')}</tbody></table></div></div></div>`
       : '<p class="vazio">Nenhuma alteração registrada ainda. As próximas trocas aparecem aqui com data e autor.</p>';
 
+    desenhaMapa(L, validos); // ordem é calculada antes do primeiro await
     el.innerHTML = `<div id="rz-run"></div>
-      ${grid(card('Base de roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+      ${grid(card('Base de Roteirização', 'Clique na linha para trocar o motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
           ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <span class="mut">clique numa linha marcada para trocar todos</span> <button class="btn xl" id="rz-rm">Remover</button> <button class="btn xl" id="rz-lp">Limpar</button></span>` : ''}</div>
-          <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:30%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de roteirização')),
+          <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:70px"><col style="width:90px"><col style="width:26%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="c" title="Posição na ordem de coleta do motorista">Ordem</th><th class="c" title="Pacotes por dia nas últimas duas semanas">Média de duas semanas</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de Roteirização')),
         card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'))}
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
         <label class="rz-lp">${LUPA}<input id="rz-q" class="inp" placeholder="Buscar motorista…" aria-label="Buscar motorista" autocomplete="off"></label><div id="rz-op"></div></form></dialog>`;
-    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base']) }));
+    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem', 'Ordem', 'Média de duas semanas'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base', ordem.get(chave(r)) || '', media.has(String(r.id)) ? +media.get(String(r.id)).toFixed(1) : '']) }));
     liga(L, vis, validos);
   }
+
+  async function desenhaMapa(L0, validos) {
+    ult = [L0, validos];
+    const mots = [...new Set(L0.map(r => r.motorista))].filter(m => validos.has(m)).sort(), cores = new Map(mots.map((m, i) => [m, cor(i)]));
+    const fm = document.getElementById('rz-fm');
+    if (fm && fm.options.length !== mots.length + 1) { fm.innerHTML = `<option value="">Todos os motoristas (${mots.length})</option>` + mots.map(m => `<option${m === focoMot ? ' selected' : ''}>${esc(m)}</option>`).join('');
+      fm.onchange = () => { focoMot = fm.value; ajustar = true; desenhaMapa(...ult); }; }
+    // ordem de coleta de todos (a coluna da tabela vale mesmo com o mapa filtrado)
+    const por = new Map(); ordem = new Map();
+    for (const r of L0) { const ll = coord(cepValido(r.cep)); if (ll) (por.get(r.motorista) || por.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
+    const rotas = [...por].map(([m, P]) => { const o = ordena(P); o.forEach((p, i) => ordem.set(chave(p.r), i + 1)); return { m, o }; });
+    const el = document.getElementById('rz-map'); if (!el || criando) return;
+    if (!mapa) { criando = true; mapa = await criaMapa(el, true); criando = false; if (!mapa) return; camada = window.L.layerGroup().addTo(mapa.mapa); mapa.mapa.on('zoomend', () => desenhaMapa(...ult)); ajustar = true; }
+    camada.clearLayers();
+    const z = mapa.mapa.getZoom(), vis = rotas.filter(x => !focoMot || x.m === focoMot), n = vis.reduce((s, x) => s + x.o.length, 0), num = n <= 60 || z >= 13;
+    const W = window.L;
+    for (const { m, o } of vis) {
+      const c = cores.get(m) || '#888';
+      if (o.length > 1) { W.polyline(o.map(p => p.ll), { color: '#fff', weight: 5, opacity: .7, interactive: false }).addTo(camada);
+        W.polyline(o.map(p => p.ll), { color: c, weight: 2.5, opacity: .9, dashArray: focoMot ? null : '6 5', interactive: false }).addTo(camada); }
+      o.forEach((p, i) => {
+        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${o.length}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (i ? `<br>${f.n1(km(o[i - 1].ll, p.ll))} km da parada anterior` : '');
+        const rad = 4 + Math.min(6, Math.sqrt(p.q));
+        const mk = num ? W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [22, 22] }) })
+          : W.circleMarker(p.ll, { radius: rad, weight: 1.5, color: '#fff', fillColor: c, fillOpacity: .95 });
+        mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(z + 2, 15), { duration: .6 })).addTo(camada);
+      });
+    }
+    const pts = vis.flatMap(x => x.o.map(p => p.ll));
+    if (pts.length && ajustar) { ajustar = false; mapa.mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); }
+    const ceps = L0.map(r => cepValido(r.cep)).filter(Boolean), st = document.getElementById('rz-st');
+    if (!geoIniciado) { geoIniciado = true; localiza(ceps, (feito, total) => { if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta'; ajustar = feito >= total; pinta(); }); }
+  }
+  let ajustar = false, geoIniciado = false, criando = false, ult;
 
   function salva(set, del) {
     const box = document.getElementById('rz-run'); box.className = 'aviso'; box.textContent = 'Salvando na base…';
@@ -105,5 +164,5 @@ export default ({ S }) => {
       for (const k of sel) { alterados.delete(k); removidos.add(k); } sel.clear(); pinta(); salva([], del);
     };
   }
-  return '<div id="rz"><p class="vazio">Carregando…</p></div>';
+  return '<div id="rz-mc"></div><div id="rz"><p class="vazio">Carregando…</p></div>';
 };

@@ -8,10 +8,10 @@ function carrega() {
   }));
 }
 
-export async function criaMapa(el) {
+export async function criaMapa(el, roda = false) {
   try { await carrega(); } catch (e) { el.textContent = 'Não foi possível carregar o mapa. Verifique a conexão.'; return null; }
   if (!el.isConnected) return null;
-  const mapa = L.map(el, { scrollWheelZoom: false, preferCanvas: true, zoomControl: true }).setView([-23.55, -46.4], 10);
+  const mapa = L.map(el, { scrollWheelZoom: roda, wheelPxPerZoomLevel: 90, zoomSnap: .25, preferCanvas: true, zoomControl: true }).setView([-23.55, -46.4], 10);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap', referrerPolicy: 'origin' }).addTo(mapa);
   const camada = L.layerGroup().addTo(mapa), ro = new ResizeObserver(() => mapa.invalidateSize());
   ro.observe(el);
@@ -31,6 +31,7 @@ export async function criaMapa(el) {
       if (pontos.length && (ajusta || ultimo === '')) mapa.fitBounds(pontos.map(p => p.ll), { padding: [30, 30], maxZoom: 15 });
       ultimo = chave;
     },
+    mapa,
     destroi() { ro.disconnect(); try { mapa.remove(); } catch (e) { /* já removido */ } },
   };
 }
