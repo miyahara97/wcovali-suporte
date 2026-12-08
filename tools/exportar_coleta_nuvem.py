@@ -555,8 +555,7 @@ JS_OUVIR_LOGIN = """(() => {
     const anota = (url, status, corpo) => {
         if (!/ucenter|login|auth|token|captcha|verify/i.test(url)) return;
         let j = {}; try { j = JSON.parse(corpo) || {}; } catch (e) {}
-        const o = j.resultObject;
-        if (/imile.login/.test(url) && o && typeof o === 'object') window.__campos = Object.entries(o).map(([k, v]) => typeof v === 'boolean' ? k + ':' + v : k).join(',') + ' mfa=' + Object.entries((o.user_info || {}).userMfaInfoDTO || {}).map(([k, v]) => typeof v === 'boolean' ? k + ':' + v : k).join(',');
+        if (((j.resultObject || {}).user_info || {}).userMfaInfoDTO?.checkMfa) window.__mfa = true;
         window.__resp.push([new URL(url, location.href).pathname, status, j.resultCode || j.code || '', j.message || j.msg || ''].join(' '));
     };
     const abre = XMLHttpRequest.prototype.open, envia = XMLHttpRequest.prototype.send;
@@ -574,9 +573,6 @@ JS_MSG_LOGIN = """(() => {
     }
     return t.join(' | ');
 })()"""
-
-
-JS_DIAG_LOGIN = """(() => 'campos=' + (window.__campos || '-') + ' | storage=' + Object.keys(localStorage).join(',') + ' | cookies=' + document.cookie.split(';').map(c => c.split('=')[0].trim()).join(',') + ' | tela=' + [...document.querySelectorAll('[role=dialog], form, .MuiDialog-root, .ant-modal')].map(e => e.innerText).join(' / ').slice(0, 350))()"""
 
 
 def id_credencial():
@@ -815,7 +811,7 @@ class Sessao:
         log("Efetuando login...")
         guarda = guarda_login_ler()
         if guarda and guarda.get("id") == id_credencial() and guarda.get("seguidas", 0) >= LOGIN_FALHAS_PARA_BLOQUEAR and time.time() - guarda.get("ts", 0) < LOGIN_PAUSA_SEG:
-            raise Erro(f"Login nao tentado: esta senha ja foi recusada pelo iMile em {guarda.get('quando')} ({guarda.get('msg') or 'sem mensagem'}). Atualize o segredo IMILE_SENHA; o robo volta sozinho na execucao seguinte (ou tenta de novo em ate 6h).")
+            raise Erro(f"Login nao tentado: o iMile barrou este acesso em {guarda.get('quando')} ({guarda.get('msg') or 'sem mensagem'}). Atualize o segredo IMILE_SENHA; o robo volta sozinho na execucao seguinte (ou tenta de novo em ate 6h).")
         if not esperar(self.cdp, JS_EXISTE_USUARIO, ESPERA_ELEMENTO_SEG):
             raise Erro("Campo de usuario nao apareceu na tela de login.")
         preencher_campo(self.cdp, js_xpath(XPATH_USUARIO), IMILE_LOGIN, "usuario")
@@ -828,18 +824,10 @@ class Sessao:
                 msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip().replace(IMILE_LOGIN, "***")[:300]
             except (CDPErro, CDPTimeout):
                 msg = ""
-            if "/imile/login 200 success" in msg:
-                log("Login aceito pelo iMile, mas a tela nao mudou; abrindo o sistema direto.")
-                log("Diagnostico antes: " + str(self.cdp.avaliar(JS_DIAG_LOGIN, timeout=5)).replace(IMILE_LOGIN, "***")[:600])
-                self.navegar(SCAN_QUERY_URL)
-                if esperar(self.cdp, JS_ESTADO, ESPERA_ESTADO_SEG) == "logado":
-                    guarda_login_apagar()
-                    log("Login efetuado.")
-                    return
-                guarda_login_apagar()
-                log(f"Diagnostico: chamadas [{msg}]")
-                log("Diagnostico: " + str(self.cdp.avaliar(JS_DIAG_LOGIN, timeout=5)).replace(IMILE_LOGIN, "***")[:600])
-                raise Erro(f"O iMile aceitou a senha, mas o sistema nao abriu (pagina: {url_atual(self.cdp).split('?')[0]}).")
+            if self.cdp.avaliar("window.__mfa === true", timeout=5):
+                aviso = "O iMile aceitou a senha, mas exige o codigo de verificacao por e-mail (duas etapas)."
+                guarda_login_gravar({"id": id_credencial(), "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "ts": time.time(), "msg": aviso, "seguidas": LOGIN_FALHAS_PARA_BLOQUEAR})
+                raise Erro(aviso)
             seguidas =(guarda.get("seguidas", 0) if guarda and guarda.get("id") == id_credencial() else 0) + 1
             bloqueado = seguidas >= LOGIN_FALHAS_PARA_BLOQUEAR
             guarda_login_gravar({"id": id_credencial(), "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "ts": time.time(), "msg": msg, "seguidas": seguidas})
