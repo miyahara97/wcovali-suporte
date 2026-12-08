@@ -7,7 +7,7 @@ import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import * as P from '../pagto.js';
 import { TARIFA } from '../config.js';
 import { hhmm } from '../modelo.js';
-import { extra, botaoMais, esc, cor, prog, card, grid, kpi, kpis, tabela, faixaDemo, botaoExcel, EXPORTA } from '../ui.js';
+import { extra, botaoMais, esc, cor, prog, card, grid, kpi, kpis, tabela, faixaDados, botaoExcel, EXPORTA } from '../ui.js';
 
 const CAMPOS = CAMPOS_TODOS;
 let solta = () => {};
@@ -44,7 +44,7 @@ export default ({ S, C, depois, atualizado }) => {
     const mots = [...mot.values()].sort((a, b) => b.pac - a.pac);
     const linhasMot = mots.map((m, i) => `<tr class="${extra(i)}"><td><i class="dot" style="background:${cor(i)}"></i><b>${esc(m.nome)}</b></td><td class="num r">${m.dias.size}</td><td class="num r">${f.n(m.pac)}</td><td class="num r">${f.n(Math.round(m.pac / m.dias.size))}</td><td class="num r">${m.sellers.size}</td><td class="num r"><b>${f.brl2(m.pac * TARIFA)}</b></td><td class="num r">${hhmm(m.ult)}</td><td class="barra">${prog(m.pac / (mots[0].pac || 1) * 100, cor(i))}</td></tr>`).join('');
     const listaAj = aj.length ? `<ul class="aj">${aj.sort((a, b) => b.data.localeCompare(a.data)).map(a => `<li><span>${br(a.data)} · <b>${esc(a.motorista)}</b>${a.obs ? ' · ' + esc(a.obs) : ''}</span><b class="num">${f.brl2(a.valor)}</b><button class="btn" data-del="${a.id}" aria-label="Remover ajuste">Remover</button></li>`).join('')}</ul>` : '<p class="mut">Nenhum ajuste no período.</p>';
-    el.innerHTML = faixaDemo(ds) + kpis(
+    el.innerHTML = faixaDados(ds) + kpis(
       kpi('Receita', f.brl2(receita), '', f.n(pacotes) + ' pacotes × ' + f.brl2(TARIFA)),
       kpi('Pagamento de motoristas', f.brl2(custo), '', 'valor diário × dias + ajustes'),
       kpi('Resultado', f.brl2(resultado), `<span class="delta ${resultado >= 0 ? 'up' : 'dn'}">${receita ? f.n1(resultado / receita * 100) + '%' : '—'}</span>`, 'receita − motoristas'))

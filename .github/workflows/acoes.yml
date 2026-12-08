@@ -32,8 +32,16 @@ jobs:
           cache: pip
           cache-dependency-path: tools/requisitos-nuvem.txt
       - run: pip install -r tools/requisitos-nuvem.txt
+      - name: Ler bloqueio de login (branch dados)
+        run: |
+          mkdir -p /tmp/guarda
+          if git ls-remote --exit-code --heads origin dados >/dev/null 2>&1; then
+            git fetch -q --depth=1 origin dados
+            git show FETCH_HEAD:login-recusado.json > /tmp/guarda/login-recusado.json 2>/dev/null || rm -f /tmp/guarda/login-recusado.json
+          fi
       - name: Executar pedido
         env:
+          WC_GUARDA_LOGIN: /tmp/guarda/login-recusado.json
           IMILE_LOGIN: ${{ secrets.IMILE_LOGIN }}
           IMILE_SENHA: ${{ secrets.IMILE_SENHA }}
           WC_DATA_KEY: ${{ secrets.WC_DATA_KEY }}

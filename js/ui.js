@@ -67,8 +67,15 @@ export const faixaDemo = ds => ds.demo ? '<div class="demo" role="note">Dados de
 /* faixa no topo das telas: demonstração, ou dias em que a exportação falhou (vem do índice publicado pelo robô) */
 export const faixaDados = ds => {
   if (ds.demo) return faixaDemo(ds);
-  const f = ds.indice && ds.indice.semDados || [];
-  return f.length ? `<div class="aviso" role="alert"><b>Dias sem dados:</b> ${f.map(d => d.slice(8) + '/' + d.slice(5, 7)).join(', ')}</div>` : '';
+  const ix = ds.indice || {}, f = ix.semDados || [], dm = d => d.slice(8) + '/' + d.slice(5, 7);
+  const ok = ix.sucesso ? new Date(ix.sucesso) : null, agora = new Date(), min = agora.getHours() * 60 + agora.getMinutes();
+  const expediente = agora.getDay() !== 0 && min >= 450 && min <= 1350;
+  const parada = ok && expediente && (agora - ok) / 60000 > 90;
+  const quandoOk = ok ? ok.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + ok.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const partes = [];
+  if (parada) partes.push(`<b>Atualização do iMile parada:</b> última exportação bem-sucedida em ${quandoOk}; dados até ${ix.ultimo_dia ? dm(ix.ultimo_dia) : '—'}.`);
+  if (f.length) partes.push(`<b>Dias sem dados:</b> ${f.map(dm).join(', ')}`);
+  return partes.length ? `<div class="aviso" role="alert">${partes.join(' ')}</div>` : '';
 };
 export const cor = i => `hsl(${Math.round(i * 137.508) % 360} 62% 46%)`;
 

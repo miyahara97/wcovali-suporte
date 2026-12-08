@@ -117,13 +117,16 @@ def atualizar_indice(pasta, raw=None, falhas=None, resolvidos=None):
         for m in meses:
             linhas, _ = ler_mes(raw, pasta / f"coleta-{m}.json")
             dias += [f"{m}-{d:02d}" for d in sorted({r[0] for r in linhas})]
-    anteriores = []
+    anteriores, sucesso = [], None
     arq = pasta / "coleta-index.json"
     if arq.exists():
         try:
-            anteriores = json.loads(arq.read_text()).get("falhas", [])
+            velho = json.loads(arq.read_text())
+            anteriores, sucesso = velho.get("falhas", []), velho.get("sucesso")
         except ValueError:
             anteriores = []
+    if raw is not None and not falhas:
+        sucesso = agora()
     pendentes = sorted((set(falhas or []) | set(anteriores)) - set(dias) - set(resolvidos or []))
     faltando = []
     if dias:
@@ -132,5 +135,5 @@ def atualizar_indice(pasta, raw=None, falhas=None, resolvidos=None):
             if d.weekday() != 6 and d.isoformat() not in com_dados:
                 faltando.append(d.isoformat())
             d += dt.timedelta(days=1)
-    arq.write_text(json.dumps({"meses": meses, "atualizado": agora(), "primeiro_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "falhas": pendentes, "faltando": faltando}))
+    arq.write_text(json.dumps({"meses": meses, "atualizado": agora(), "primeiro_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "falhas": pendentes, "faltando": faltando, "sucesso": sucesso}))
     return meses

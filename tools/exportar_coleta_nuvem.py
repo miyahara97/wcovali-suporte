@@ -13,6 +13,7 @@ Saida: pasta definida em WC_SAIDA (padrao: data).
 import argparse
 import base64
 import gzip
+import hashlib
 import http.client
 import importlib.util
 import json
@@ -536,6 +537,45 @@ JS_REGIAO = """(() => {
     return null;
 })()""" % json.dumps(SELETOR_REGIAO)
 
+LOGIN_FALHAS_PARA_BLOQUEAR = 3
+LOGIN_PAUSA_SEG = 6 * 3600
+GUARDA_LOGIN = Path(os.environ.get("WC_GUARDA_LOGIN") or (PASTA_SAIDA / "login-recusado.json"))
+JS_MSG_LOGIN = """(() => {
+    const t = [];
+    for (const e of document.querySelectorAll('.el-message, .el-message-box__message, .el-form-item__error, .el-notification__content, .ant-message-notice, .ant-form-item-explain-error, [role=alert]')) {
+        const x = (e.innerText || '').trim();
+        if (x && e.offsetParent !== null && !t.includes(x)) t.push(x);
+    }
+    return t.join(' | ');
+})()"""
+
+
+def id_credencial():
+    return hashlib.sha256(f"{IMILE_LOGIN}\0{IMILE_SENHA}".encode()).hexdigest()[:4]
+
+
+def guarda_login_ler():
+    try:
+        return json.loads(GUARDA_LOGIN.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def guarda_login_gravar(d):
+    try:
+        GUARDA_LOGIN.parent.mkdir(parents=True, exist_ok=True)
+        GUARDA_LOGIN.write_text(json.dumps(d, ensure_ascii=False))
+    except OSError:
+        pass
+
+
+def guarda_login_apagar():
+    try:
+        GUARDA_LOGIN.unlink()
+    except OSError:
+        pass
+
+
 JS_FORA_DO_LOGIN = "!location.href.includes(%s)" % json.dumps(LOGIN_MARCADOR)
 JS_EXISTE_USUARIO = "!!" + js_xpath(XPATH_USUARIO)
 
@@ -744,6 +784,9 @@ class Sessao:
 
     def _login(self):
         log("Efetuando login...")
+        guarda = guarda_login_ler()
+        if guarda and guarda.get("id") == id_credencial() and guarda.get("seguidas", 0) >= LOGIN_FALHAS_PARA_BLOQUEAR and time.time() - guarda.get("ts", 0) < LOGIN_PAUSA_SEG:
+            raise Erro(f"Login nao tentado: esta senha ja foi recusada pelo iMile em {guarda.get('quando')} ({guarda.get('msg') or 'sem mensagem'}). Atualize o segredo IMILE_SENHA; o robo volta sozinho na execucao seguinte (ou tenta de novo em ate 6h).")
         if not esperar(self.cdp, JS_EXISTE_USUARIO, ESPERA_ELEMENTO_SEG):
             raise Erro("Campo de usuario nao apareceu na tela de login.")
         preencher_campo(self.cdp, js_xpath(XPATH_USUARIO), IMILE_LOGIN, "usuario")
@@ -751,7 +794,15 @@ class Sessao:
         if not esperar(self.cdp, JS_CLICAR_LOGIN, ESPERA_ELEMENTO_SEG):
             raise Erro("Botao Login nao encontrado/clicavel.")
         if esperar(self.cdp, JS_FORA_DO_LOGIN, ESPERA_LOGIN_SEG) is None:
-            raise Erro("Login nao concluiu: a pagina continua na tela de login (usuario/senha ou verificacao extra).")
+            try:
+                msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip()[:200]
+            except (CDPErro, CDPTimeout):
+                msg = ""
+            seguidas = (guarda.get("seguidas", 0) if guarda and guarda.get("id") == id_credencial() else 0) + 1
+            bloqueado = seguidas >= LOGIN_FALHAS_PARA_BLOQUEAR
+            guarda_login_gravar({"id": id_credencial(), "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "ts": time.time(), "msg": msg, "seguidas": seguidas})
+            raise Erro(f"Login recusado pelo iMile. Mensagem da tela: {msg or 'nenhuma'}. Tentativa {seguidas} com esta senha" + ("; novas tentativas suspensas por 6h ou ate o segredo IMILE_SENHA mudar." if bloqueado else "."))
+        guarda_login_apagar()
         log("Login efetuado.")
 
     def abrir_tela(self):

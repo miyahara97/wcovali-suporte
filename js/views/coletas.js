@@ -6,7 +6,7 @@ import { carregaPeriodo, horaPassa, soma, diasEntre, addDias, paraData, iso, REG
 import { opcoes, baseRotas } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS as CAMPOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
-import { esc, cor, card, grid, faixaDemo, prog, botaoExcel, botaoMais, extra, EXPORTA } from '../ui.js';
+import { esc, cor, card, grid, faixaDados, prog, botaoExcel, botaoMais, extra, EXPORTA } from '../ui.js';
 import { hhmm } from '../modelo.js';
 
 const H = Array.from({ length: 16 }, (_, i) => i + 6), DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -96,7 +96,7 @@ export default ({ S, C, depois, atualizado }) => {
     const clis = [...cli].map(([nome, m]) => ({ nome, m, t: soma([...m.values()], v => v), s: cliSel.get(nome).size })).sort((a, b) => b.t - a.t);
     const linhasCli = clis.map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="mut">${x.s} sellers · ${f.n1(x.t / (total || 1) * 100)}%</span></td><td class="num r"><b>${f.n(x.t)}</b></td>${celDias(x.m)}</tr>`).join('');
 
-    el.innerHTML = faixaDemo(ds) + (aviso ? `<p class="note" role="status">${esc(aviso)}</p>` : '') + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
+    el.innerHTML = faixaDados(ds) + (aviso ? `<p class="note" role="status">${esc(aviso)}</p>` : '') + `<div class="kpis k6">${kpi('Pacotes coletados', f.n(total), 'no período filtrado')}${kpi('Receita gerada', brl(total * TARIFA), f.n(total) + ' × ' + brl(TARIFA))}${kpi('Sellers atendidos', f.n(porSel.size), 'com ao menos 1 pacote')}${kpi('Motoristas ativos', f.n(motoristas.filter(m => m.nome !== 'Sem nome no iMile').length), 'com coleta no período')}${kpi('Média por dia', ativos ? f.n(Math.round(total / ativos)) : '—', ativos + ' dia(s) com coleta')}${kpi('Ritmo do mês', ritmo == null ? '—' : (ritmo >= 0 ? '+' : '') + f.n1(ritmo) + '%', 'vs mesmo ponto do mês anterior')}</div>`
       + grid(
         card('Pacotes por dia', melhor ? 'Melhor dia: ' + br(melhor[0]) + ' com ' + f.n(melhor[1]) : 'Coletado', '<div id="c-d"></div>', 'g6', botaoExcel('t-dia', 'Coletas por dia')),
         card('Ritmo do dia', `Acumulado hora a hora, ${br(F.fim)} x ${br(addDias(F.fim, -7))} (mesmo dia da semana anterior)`, '<div id="c-hr"></div>', 'g6'),

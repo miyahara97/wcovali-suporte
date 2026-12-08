@@ -18,8 +18,8 @@ const atualizado = ds => {
   ultimoDs = ds;
   const e = $('#upd'); if (!e) return;
   if (ds.demo) { e.textContent = 'Dados de demonstração'; e.parentElement.dataset.s = 'demo'; return; }
-  const ix = ds.indice || {}, idade = (Date.now() - new Date(ds.atualizado)) / 60000;
-  e.textContent = (ix.primeiro_dia && ix.ultimo_dia ? `Coletas de ${br(ix.primeiro_dia)} a ${br(ix.ultimo_dia)} · ` : '') + 'atualizado ' + quando(ds.atualizado);
+  const ix = ds.indice || {}, ref = ix.sucesso || ds.atualizado, idade = (Date.now() - new Date(ref)) / 60000;
+  e.textContent = (ix.primeiro_dia && ix.ultimo_dia ? `Coletas de ${br(ix.primeiro_dia)} a ${br(ix.ultimo_dia)} · ` : '') + 'atualizado ' + quando(ref);
   e.parentElement.dataset.s = idade <= 45 ? 'ok' : idade <= 120 ? 'warn' : 'bad';
 };
 

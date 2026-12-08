@@ -5,7 +5,7 @@ import { carregaPeriodo, addDias, hoje, soma, paraData } from '../coleta.js';
 import { baseRotas, opcoes } from '../modelo.js';
 import { F, barraFiltros, ligaFiltros, CAMPOS_TODOS } from '../filtros.js';
 import { TARIFA } from '../config.js';
-import { card, grid, kpi, kpis, tabela, faixaDemo, esc, botaoExcel, dl, dpp } from '../ui.js';
+import { card, grid, kpi, kpis, tabela, faixaDados, esc, botaoExcel, dl, dpp } from '../ui.js';
 
 const CAMPOS = CAMPOS_TODOS.filter(k => k !== 'periodo' && k !== 'clientes'), MAXN = 30, br = s => s.slice(8) + '/' + s.slice(5, 7);
 let solta = () => {};
@@ -26,7 +26,7 @@ export default ({ S, C, depois, atualizado }) => {
     // acumula por seller num bloco de dias; dia a dia para o gráfico
     const bloco = ds2 => { const m = new Map(), porDia = []; for (const d of ds2) { let t = 0; for (const [s, q] of ds.porDia.get(d) || []) if (passa(s)) { m.set(s, (m.get(s) || 0) + q); t += q; } porDia.push(t); } return { m, porDia, tot: soma(porDia, x => x), ativos: porDia.filter(x => x > 0).length }; };
     const A = bloco(dias), B = bloco(ant);
-    if (!A.tot) { el.innerHTML = faixaDemo(ds) + grid(card('Performance', 'Sem coletas', '<p class="vazio">Nenhuma coleta no período para os filtros escolhidos.</p>', 'g12')); return; }
+    if (!A.tot) { el.innerHTML = faixaDados(ds) + grid(card('Performance', 'Sem coletas', '<p class="vazio">Nenhuma coleta no período para os filtros escolhidos.</p>', 'g12')); return; }
     const top10 = [...A.m.values()].sort((a, b) => b - a).slice(0, 10), conc = soma(top10, x => x) / A.tot * 100;
     const concB = B.tot ? soma([...B.m.values()].sort((a, b) => b - a).slice(0, 10), x => x) / B.tot * 100 : 0;
     const novos = [...A.m.keys()].filter(s => !B.m.has(s)).length, perdidos = [...B.m.keys()].filter(s => !A.m.has(s)).length;
@@ -40,7 +40,7 @@ export default ({ S, C, depois, atualizado }) => {
     const cols = [['Seller'], [N + ' dias', 'r'], ['Anterior', 'r'], ['Variação', 'r']];
     const media = A.tot / (A.ativos || 1), mediaB = B.tot / (B.ativos || 1);
 
-    el.innerHTML = faixaDemo(ds) + kpis(
+    el.innerHTML = faixaDados(ds) + kpis(
       kpi(`Volume (${N} dias)`, f.n(A.tot), dl(A.tot, B.tot), `vs ${N} dias anteriores`),
       kpi(`Receita (${N} dias)`, f.brl(A.tot * TARIFA), dl(A.tot, B.tot), 'pacotes × ' + f.brl2(TARIFA)),
       kpi('Média por dia operado', f.n(Math.round(media)), dl(media, mediaB), A.ativos + ' dias com coleta'),
