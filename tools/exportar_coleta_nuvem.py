@@ -556,7 +556,7 @@ JS_OUVIR_LOGIN = """(() => {
         if (!/ucenter|login|auth|token|captcha|verify/i.test(url)) return;
         let j = {}; try { j = JSON.parse(corpo) || {}; } catch (e) {}
         const o = j.resultObject;
-        if (/imile.login/.test(url) && o && typeof o === 'object') window.__campos = Object.entries(o).map(([k, v]) => typeof v === 'boolean' ? k + ':' + v : k).join(',');
+        if (/imile.login/.test(url) && o && typeof o === 'object') window.__campos = Object.entries(o).map(([k, v]) => typeof v === 'boolean' ? k + ':' + v : k).join(',') + ' mfa=' + Object.entries((o.user_info || {}).userMfaInfoDTO || {}).map(([k, v]) => typeof v === 'boolean' ? k + ':' + v : k).join(',');
         window.__resp.push([new URL(url, location.href).pathname, status, j.resultCode || j.code || '', j.message || j.msg || ''].join(' '));
     };
     const abre = XMLHttpRequest.prototype.open, envia = XMLHttpRequest.prototype.send;
@@ -576,7 +576,7 @@ JS_MSG_LOGIN = """(() => {
 })()"""
 
 
-JS_DIAG_LOGIN = """(() => 'campos=' + (window.__campos || '-') + ' | storage=' + Object.keys(localStorage).join(',') + ' | cookies=' + document.cookie.split(';').map(c => c.split('=')[0].trim()).join(',') + ' | tela=' + document.body.innerText.slice(0, 250))()"""
+JS_DIAG_LOGIN = """(() => 'campos=' + (window.__campos || '-') + ' | storage=' + Object.keys(localStorage).join(',') + ' | cookies=' + document.cookie.split(';').map(c => c.split('=')[0].trim()).join(',') + ' | tela=' + [...document.querySelectorAll('[role=dialog], form, .MuiDialog-root, .ant-modal')].map(e => e.innerText).join(' / ').slice(0, 350))()"""
 
 
 def id_credencial():
