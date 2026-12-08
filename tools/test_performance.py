@@ -87,10 +87,12 @@ def test_ciclo():
         r = p.ler(raw, Path(pasta) / f"perf-{dia}.json")
         assert sorted((g[2], g[-1]) for g in r["g"]) == [(p.COLETADO, 1), (p.EM_ROTA, 1), ("Loja Fechada", 1)], r["g"]
         assert r["fora"] == [["9", "S", "KWAI", "op", 1]], r["fora"]
+        assert r["coleta"] == "09:00" and [g[6] for g in r["g"] if g[2] == p.COLETADO] == ["Não"], r
+        assert p.descarga(p.COL, ["", "", "", "1", "DS", "", "x"]) == "Sim" and p.descarga(p.ATR, ["", "", "", "1", "", "", "x"]) == "Não"
         assert [g[4] for g in r["g"] if g[2] == p.COLETADO] == ["op"], r["g"]
         p.guardar_bipes(raw, pasta, amanha, [bip("c", amanha, "1")])
         p.atualizar(raw, pasta, consulta, lambda m: None)
-        assert pedidos == [["a", "b", "c"], ["c"]], pedidos
+        assert pedidos == [["a", "b", "c"], ["a", "c"]], pedidos
         r = p.ler(raw, Path(pasta) / f"perf-{dia}.json")
         assert any(g[1] == p.ATR and g[5] == amanha.isoformat() for g in r["g"]), r["g"]
 

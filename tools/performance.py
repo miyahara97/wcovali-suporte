@@ -95,6 +95,12 @@ def motorista(c, bip, atribuido):
     return ""
 
 
+def descarga(cat, c):
+    if cat not in (COL, ATR) or not c:
+        return "—"
+    return "Sim" if c[4] else "Não"
+
+
 def classificar(dia, sellers, wbs, idx, central, bipes):
     chave = [(fc.norm(s[1]), s[6]) for s in sellers]
     linhas, visitados = [], set()
@@ -187,7 +193,7 @@ def montar_forecast(calculo, planilha_waybill):
             k = (s["chave"], cliente)
             if k not in posicao:
                 posicao[k] = len(sellers)
-                sellers.append([s["id"], s["vendedor"], s["motorista"], s["cidade"], s["bairro"], s["regiao"], cliente])
+                sellers.append([s["id"], s["vendedor"], s["motorista"], s["cidade"], s["bairro"], s["regiao"], cliente, s.get("endereco", ""), s.get("prioridade", "")])
             wbs.append(wb)
             idx.append(posicao[k])
     return {"sellers": sellers, "wb": wbs, "s": idx}
@@ -227,16 +233,16 @@ def _bipes(raw, pasta, desde):
     return todos, por_dia
 
 
-def _resumo(dia, snap, linhas, fora):
+def _resumo(dia, snap, linhas, fora, coleta):
     grupos = {}
-    for i, l in zip(snap["s"], linhas):
-        k = (i, l[0], l[1], l[2], l[3], l[4])
+    for wb, i, l in zip(snap["wb"], snap["s"], linhas):
+        k = (i, l[0], l[1], l[2], l[3], l[4], descarga(l[0], snap["c"].get(wb)))
         grupos[k] = grupos.get(k, 0) + 1
     extras = {}
     for wb, hora, op, sid, seller, cliente in fora:
         k = (sid, seller, cliente_padrao(cliente), op)
         extras[k] = extras.get(k, 0) + 1
-    return {"dia": dia, "atualizado": coleta_io.agora(), "sellers": snap["sellers"],
+    return {"dia": dia, "atualizado": coleta_io.agora(), "sellers": snap["sellers"], "coleta": coleta,
             "g": [list(k) + [n] for k, n in grupos.items()], "fora": [list(k) + [n] for k, n in extras.items()]}
 
 
@@ -292,10 +298,10 @@ def atualizar(raw, pasta, consultar=None, log=print):
         for wb, l in zip(s["wb"], classificar(dia, s["sellers"], s["wb"], s["s"], s["c"], bipes)):
             c, bip = s["c"].get(wb), bipes.get(wb)
             if bip:
-                if c and c[6][:16] >= momento(bip):
+                if c and c[6][:16] >= momento(bip) and c[4]:
                     continue
-                ordem[wb] = ("", 1)
-            elif l[0] == PEN or l[1] in ERROS_OCORRENCIA.values():
+                ordem[wb] = (c[6] if c else "", 1)
+            elif l[0] == PEN or l[1] in ERROS_OCORRENCIA.values() or (l[0] == COL and not c[4]):
                 ordem[wb] = (c[6] if c else "", 0)
             else:
                 continue
@@ -311,10 +317,10 @@ def atualizar(raw, pasta, consultar=None, log=print):
     for dia, s in snaps.items():
         linhas = classificar(dia, s["sellers"], s["wb"], s["s"], s["c"], bipes)
         fora = [[wb] + b for wb, b in por_dia.get(dia, {}).items() if wb not in previstos]
-        s["res"] = [[l[0], l[1], l[4], l[3]] for l in linhas]
+        s["res"] = [[l[0], l[1], l[4], l[3], descarga(l[0], s["c"].get(wb))] for wb, l in zip(s["wb"], linhas)]
         s["fora"] = [[f[0], f[1], f[2], f[4]] for f in fora]
         gravar(raw, pasta / f"forecast-{dia}.json", s)
-        gravar(raw, pasta / f"perf-{dia}.json", _resumo(dia, s, linhas, fora))
+        gravar(raw, pasta / f"perf-{dia}.json", _resumo(dia, s, linhas, fora, max((b[0] for b in por_dia.get(dia, {}).values()), default=None)))
         marcar(pasta, dia, "central", dia in falhou)
 
     corte = (hoje - timedelta(days=DIAS_GUARDADOS)).isoformat()

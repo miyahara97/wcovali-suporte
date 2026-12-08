@@ -2,11 +2,11 @@
 import { esc } from './ui.js';
 import { iso, addDias, paraData, hoje } from './coleta.js';
 
-export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), regioes: new Set(), clientes: new Set() };
+export const F = { ini: intervalo('semana')[0], fim: hoje(), preset: 'semana', motoristas: new Set(), sellers: new Set(), cidades: new Set(), bairros: new Set(), regioes: new Set(), clientes: new Set(), enderecos: new Set(), coletor: new Set(), descarregou: new Set(), situacao: new Set(), status: new Set(), prioridades: new Set(), horas: new Set() };
 const ROTULO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', ult7: 'Últimos 7 dias', ult30: 'Últimos 30 dias', q1: '1ª quinzena', q2: '2ª quinzena', mes: 'Este mês', mespassado: 'Mês passado', custom: 'Período' };
 /* mesmo conjunto de filtros em todas as telas (Previsão e Visão geral sem período: são do futuro / de hoje) */
 export const CAMPOS_TODOS = ['periodo', 'motoristas', 'sellers', 'cidades', 'bairros', 'regioes', 'clientes'];
-const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', regioes: 'Região', clientes: 'Cliente' };
+const LISTAS = { motoristas: 'Motorista', sellers: 'Seller', cidades: 'Cidade', bairros: 'Bairro', regioes: 'Região', clientes: 'Cliente', enderecos: 'Endereço', coletor: 'Quem coletou', descarregou: 'Descarregado', situacao: 'Situação', status: 'Status', prioridades: 'Prioridade', horas: 'Hora' };
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const br = s => s.slice(8) + '/' + s.slice(5, 7);
 const ICO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';

@@ -20,6 +20,7 @@ const atualizado = ds => {
   if (ds.demo) { e.textContent = 'Dados de demonstração'; e.parentElement.dataset.s = 'demo'; return; }
   const ix = ds.indice || {}, ref = ix.sucesso || ds.atualizado, idade = (Date.now() - new Date(ref)) / 60000;
   e.textContent = (ix.primeiro_dia && ix.ultimo_dia ? `Coletas de ${br(ix.primeiro_dia)} a ${br(ix.ultimo_dia)} · ` : '') + 'atualizado ' + quando(ref);
+  if (ds.proxima) e.textContent = `Última atualização ${quando(ref)} · próxima prevista ${ds.proxima}`;
   e.parentElement.dataset.s = idade <= 45 ? 'ok' : idade <= 120 ? 'warn' : 'bad';
 };
 
@@ -62,7 +63,7 @@ export function inicia(sessao) {
   addEventListener('hashchange', vai);
   document.addEventListener('wc-tema', desenha);
   /* confere se o robô publicou dados novos; se sim, a tela se refaz sozinha */
-  setInterval(async () => { if (document.hidden) return; const ix = await indiceDados(); if (versaoDados !== null && ix.atualizado !== versaoDados) desenha(); versaoDados = ix.atualizado; }, ATUALIZA_MIN * 60000);
+  setInterval(async () => { if (document.hidden) return; const ix = await indiceDados(); if (versaoDados !== null && ix.atualizado !== versaoDados) renova(); versaoDados = ix.atualizado; }, ATUALIZA_MIN * 60000);
   indiceDados().then(ix => { versaoDados = ix.atualizado; });
   setInterval(() => { if (ultimoDs) atualizado(ultimoDs); }, 60000);
   vai();
@@ -79,6 +80,16 @@ function vai() {
   document.title = titulo(view) + ' | Área do Funcionário · WCOVALI';
   scrollTo(0, 0);
   desenha();
+}
+
+async function renova() {
+  if (anterior?.atualiza) return anterior.atualiza();
+  const v = $('#view'), foto = v.cloneNode(true), y = scrollY, fim = Date.now() + 8000;
+  foto.removeAttribute('id'); foto.className = 'foto';
+  v.after(foto); v.classList.add('oculto');
+  await desenha();
+  while (Date.now() < fim && v.querySelector('.vazio')?.textContent.startsWith('Carregando')) await new Promise(r => setTimeout(r, 100));
+  foto.remove(); v.classList.remove('oculto'); scrollTo(0, y);
 }
 
 async function desenha() {
