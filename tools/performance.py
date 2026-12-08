@@ -22,7 +22,6 @@ SIGLAS_PROPRIAS = {"WCL", "CWL"}
 COL, ATR, JUS, PEN = 0, 1, 2, 3
 
 COLETADO = "Coletado"
-ATRASO = "Coletado com atraso"
 SEM_CONSULTA = "Sem consulta"
 EM_ROTA = "Em rota"
 DROP = "DROP Recebeu"
@@ -106,10 +105,13 @@ def classificar(dia, sellers, wbs, idx, central, bipes):
     linhas, visitados = [], set()
     for wb, i in zip(wbs, idx):
         bip, c = bipes.get(wb), central.get(wb)
-        if bip and bip[0] <= dia:
+        atraso = bip[0] if bip and bip[0] > dia else None
+        if atraso:
+            bip = None
+            if c and len(c) > 6 and c[6][:10] > dia:
+                c = c[:4] + ["", ""] + c[6:]
+        if bip:
             linha = [COL, COLETADO, hora_de(bip[1]), "", None]
-        elif bip:
-            linha = [ATR, ATRASO, hora_de(bip[1]), "", bip[0]]
         elif not c:
             linha = [PEN, SEM_CONSULTA, -1, "", None]
         else:
@@ -119,6 +121,7 @@ def classificar(dia, sellers, wbs, idx, central, bipes):
             else:
                 linha = [PEN, st, hora_de(c[2]) if c[2][:10] == dia else -1, "", None]
         linha[3] = motorista(c, bip, sellers[i][2])
+        linha[4] = atraso
         if linha[0] == COL:
             visitados.add(chave[i])
         linhas.append(linha)
@@ -259,6 +262,7 @@ def _consultar(candidatos, consultar, snaps, log):
     for i in range(0, len(wbs), LOTE_CENTRAL):
         if time.monotonic() > limite:
             log(f"Performance: tempo do Central Waybill esgotado; restam {len(wbs) - i} waybills para a proxima execucao.")
+            falhou.update(d for wb in wbs[i:] for d in candidatos[wb] if snaps[d]["c"].get(wb, [""] * 7)[6][:10] <= d)
             break
         lote = wbs[i:i + LOTE_CENTRAL]
         inicio = time.monotonic()
@@ -284,7 +288,17 @@ def _consultar(candidatos, consultar, snaps, log):
     return falhou
 
 
-def atualizar(raw, pasta, consultar=None, log=print):
+def linhas_do_dia(dia, snap, bipes):
+    if "final" not in snap:
+        return classificar(dia, snap["sellers"], snap["wb"], snap["s"], snap["c"], bipes)
+    linhas = []
+    for wb, f in zip(snap["wb"], snap["final"]):
+        bip = bipes.get(wb)
+        linhas.append(f + [bip[0] if bip and bip[0] > dia else None])
+    return linhas
+
+
+def atualizar(raw, pasta, consultar=None, log=print, exportados=()):
     pasta = Path(pasta)
     hoje = date.fromisoformat(fc.hoje())
     desde = (hoje - timedelta(days=DIAS_REABERTOS)).isoformat()
@@ -295,12 +309,14 @@ def atualizar(raw, pasta, consultar=None, log=print):
     candidatos, ordem = {}, {}
     for dia in sorted(snaps, reverse=True):
         s = snaps[dia]
-        for wb, l in zip(s["wb"], classificar(dia, s["sellers"], s["wb"], s["s"], s["c"], bipes)):
+        for wb, l in zip(s["wb"], linhas_do_dia(dia, s, bipes)):
             c, bip = s["c"].get(wb), bipes.get(wb)
-            if bip:
+            if bip and bip[0] <= dia:
                 if c and c[6][:16] >= momento(bip) and c[4]:
                     continue
                 ordem[wb] = (c[6] if c else "", 1)
+            elif "final" in s:
+                continue
             elif l[0] == PEN or l[1] in ERROS_OCORRENCIA.values() or (l[0] == COL and not c[4]):
                 ordem[wb] = (c[6] if c else "", 0)
             else:
@@ -315,7 +331,10 @@ def atualizar(raw, pasta, consultar=None, log=print):
         if anteriores <= p.stem[9:] < desde:
             previstos.update(ler(raw, p)["wb"])
     for dia, s in snaps.items():
-        linhas = classificar(dia, s["sellers"], s["wb"], s["s"], s["c"], bipes)
+        linhas = linhas_do_dia(dia, s, bipes)
+        if "final" not in s and dia < hoje.isoformat() and dia in exportados and dia not in falhou:
+            s["final"] = [l[:4] for l in linhas]
+            log(f"Performance: dia {dia} fechado; o resultado nao muda mais.")
         fora = [[wb] + b for wb, b in por_dia.get(dia, {}).items() if wb not in previstos]
         s["res"] = [[l[0], l[1], l[4], l[3], descarga(l[0], s["c"].get(wb))] for wb, l in zip(s["wb"], linhas)]
         s["fora"] = [[f[0], f[1], f[2], f[4]] for f in fora]

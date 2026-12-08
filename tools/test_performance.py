@@ -16,7 +16,7 @@ def test_regras():
     sellers = [SELLER, ["2", "B", "m", "", "", "", "TIKTOK"], ["3", "C", "m", "", "", "", "KWAI"], ["4", "D", "m", "", "", "", "TIKTOK"]]
     casos = [
         ("ok", 0, None, p.COL, p.COLETADO),
-        ("tarde", 0, None, p.ATR, p.ATRASO),
+        ("tarde", 1, None, p.PEN, p.SEM_CONSULTA),
         ("fechada", 1, central("local fechado"), p.JUS, "Loja Fechada"),
         ("noite", 3, central("local fechado", "20:00:00"), p.PEN, p.FORA_HORA),
         ("noite_visitado", 0, central("local fechado", "20:00:00"), p.JUS, "Loja Fechada"),
@@ -94,7 +94,7 @@ def test_ciclo():
         p.atualizar(raw, pasta, consulta, lambda m: None)
         assert pedidos == [["a", "b", "c"], ["a", "c"]], pedidos
         r = p.ler(raw, Path(pasta) / f"perf-{dia}.json")
-        assert any(g[1] == p.ATR and g[5] == amanha.isoformat() for g in r["g"]), r["g"]
+        assert any(g[1] == p.PEN and g[5] == amanha.isoformat() for g in r["g"]), r["g"]
 
         def quebra(lote):
             raise RuntimeError("x")
@@ -104,10 +104,30 @@ def test_ciclo():
         assert p.ler_indice(pasta)["falhas"] == {dia: ["central"]}
 
 
+def test_fechamento():
+    raw, hoje = bytes(32), date.fromisoformat(p.fc.hoje())
+    ontem = (hoje - timedelta(days=1)).isoformat()
+    with tempfile.TemporaryDirectory() as pasta:
+        arq = Path(pasta) / f"forecast-{ontem}.json"
+        p.gravar(raw, arq, {"sellers": [SELLER], "wb": ["a", "b"], "s": [0, 0], "c": {}})
+        resposta = ["", "", "", "1", "", ""]
+        consulta = lambda lote: {wb: resposta for wb in lote}
+        p.atualizar(raw, pasta, None, lambda m: None, [ontem])
+        assert "final" not in p.ler(raw, arq)
+        p.atualizar(raw, pasta, consulta, lambda m: None, [ontem])
+        assert [f[0] for f in p.ler(raw, arq)["final"]] == [p.PEN, p.PEN]
+        p.gravar(raw, Path(pasta) / f"bipes-{hoje.isoformat()}.json", {"a": ["09:00", "op", "1", "S", "KWAI"]})
+        resposta = ["", "", "", "", "DS", ""]
+        p.atualizar(raw, pasta, consulta, lambda m: None)
+        r = p.ler(raw, Path(pasta) / f"perf-{ontem}.json")
+        assert sorted((g[1], g[2], g[5] or "") for g in r["g"]) == [(p.PEN, p.EM_ROTA, ""), (p.PEN, p.EM_ROTA, hoje.isoformat())], r["g"]
+
+
 if __name__ == "__main__":
     test_regras()
     test_motorista()
     test_preserva_ocorrencia_do_dia()
     test_lote_cortado()
     test_ciclo()
+    test_fechamento()
     print("ok")

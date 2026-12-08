@@ -28,7 +28,7 @@ export function proximaAtualizacao(agora = Date.now()) {
   for (let i = 0; i < 4 * 1440; i++) {
     d.setUTCMinutes(d.getUTCMinutes() + 1);
     const dia = d.getUTCDay(), h = d.getUTCHours(), m = d.getUTCMinutes();
-    if (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22)) return d.toISOString();
+    if ((dia !== 1 && h === 0 && m === 10) || (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22))) return d.toISOString();
   }
   return '';
 }
@@ -46,7 +46,7 @@ async function abre(arq, versao) {
 
 function soma(linhas) {
   const t = { prev: 0, q: [0, 0, 0, 0] };
-  for (const r of linhas) { t.prev += r.n; t.q[r.cat] += r.n; }
+  for (const r of linhas) { t.prev += r.n; t.q[r.cat] += r.n; if (r.atraso) t.q[1] += r.n; }
   return t;
 }
 
@@ -166,7 +166,7 @@ export default ({ S, depois, atualizado }) => {
 
   function indicadores(L, X, t) {
     const [col, atr, jus, pen] = t.q, [vOk, vTot] = visita(L), v = vOk / vTot * 100;
-    const coletados = col + atr, desc = soma(L.filter(r => r.des === 'Sim')).prev, semDesc = soma(L.filter(r => r.des === 'Não')).prev;
+    const coletados = col, desc = soma(L.filter(r => r.des === 'Sim')).prev, semDesc = soma(L.filter(r => r.des === 'Não')).prev;
     const aberto = soma(L.filter(r => r.cat === 3 && r.sit === 'Pendente')).prev, nFora = X.reduce((a, r) => a + r.n, 0);
     const bloco = (rotulo, valor, sub, attr = '') => `<${attr ? 'button type="button"' : 'div'} class="card kpi" ${attr}><small>${rotulo}</small><b>${valor}</b><span class="sub">${sub}</span></${attr ? 'button' : 'div'}>`;
     const ver = c => `data-dim="cat" data-v="${c}"`;
@@ -185,9 +185,9 @@ ${bloco('Fora do forecast', f.n(nFora), 'coletados sem previsão, não contam')}
   }
 
   function destino(t) {
-    const partes = t.q.map((q, c) => ({ q, c })).filter(p => p.q);
+    const partes = t.q.map((q, c) => ({ q, c })).filter(p => p.q && p.c !== 1);
     return card('Destino do previsto', `${f.n(t.prev)} pacotes · clique para ver a lista`, `<div class="pf-pilha">${partes.map(p => `<button type="button" data-dim="cat" data-v="${p.c}" style="flex:${p.q};background:${CORES[p.c]}" title="${CATS[p.c]}: ${f.n(p.q)}" aria-label="${CATS[p.c]}: ${f.n(p.q)}"></button>`).join('')}</div>
-<div class="pf-leg">${t.q.map((q, c) => `<span><i style="background:${CORES[c]}"></i>${CATS[c]} <b>${f.n(q)}</b> ${pct(q, t.prev)}</span>`).join('')}</div>`, 'g12');
+<div class="pf-leg">${t.q.map((q, c) => c === 1 ? '' : `<span><i style="background:${CORES[c]}"></i>${CATS[c]} <b>${f.n(q)}</b> ${pct(q, t.prev)}</span>`).join('')}</div>`, 'g12');
   }
 
   function pinta() {
@@ -214,7 +214,7 @@ ${bloco('Fora do forecast', f.n(nFora), 'coletados sem previsão, não contam')}
     const barMotivos = barras(motivos.slice(0, 12).map(g => ({ rotulo: g.k, valor: f.n(g.t.prev), largura: g.t.prev / maiorMotivo * 100, cor: CORES[g.r.cat], attr: `data-set="status" data-v="${esc(g.k)}"`, dica: `${CATS[g.r.cat]} · ${pct(g.t.prev, t.prev)} do previsto · clique para filtrar` })));
 
     const quem = grupos(L.filter(r => r.cat < 2), r => r.coletor).sort((a, b) => b.t.prev - a.t.prev);
-    const barQuem = barras(quem.slice(0, 6).map(g => ({ rotulo: g.k, valor: `${f.n(g.t.prev)} · ${pct(g.t.prev, t.q[0] + t.q[1])}`, largura: g.t.prev / quem[0].t.prev * 100, cor: C.c1, attr: `data-set="coletor" data-v="${esc(g.k)}"`, dica: 'Clique para filtrar' })));
+    const barQuem = barras(quem.slice(0, 6).map(g => ({ rotulo: g.k, valor: `${f.n(g.t.prev)} · ${pct(g.t.prev, t.q[0])}`, largura: g.t.prev / quem[0].t.prev * 100, cor: C.c1, attr: `data-set="coletor" data-v="${esc(g.k)}"`, dica: 'Clique para filtrar' })));
 
     const gaps = grupos(L.filter(r => r.cat === 3), chaveGap).sort((a, b) => b.t.prev - a.t.prev).slice(0, 10);
     const linGap = gaps.map(g => `<tr><td>${botao('gap', g.k, g.r.mot)}</td><td>${esc(g.r.regiao || '—')}</td><td>${esc(g.r.cliente)}</td>${num(f.n(g.t.prev))}</tr>`);
@@ -269,7 +269,8 @@ ${card('Visita por região', `Traço marca a meta de ${META}%`, barReg, '', bota
       `<details class="card g12"><summary>Como calculamos cada indicador</summary><ul class="pf-regras">
 <li><b>Previsto:</b> pacotes do forecast do dia, guardado pelo robô.</li>
 <li><b>Coletado (collect rate):</b> pacotes do forecast com bipe de coleta no próprio dia, ou recebidos por DROP ou terceiro, divididos pelo previsto.</li>
-<li><b>Com atraso:</b> pacotes do forecast bipados depois do dia previsto.</li>
+<li><b>Com atraso:</b> pacotes do forecast bipados depois do dia previsto. É só uma anotação: o pacote continua como pendente ou justificado no dia dele.</li>
+<li><b>Fechamento:</b> o resultado do dia é salvo logo após a meia-noite e não muda mais.</li>
 <li><b>Justificado:</b> ocorrência aceita no Central Waybill (loja fechada, produto indisponível, endereço, cancelado, miss scan).</li>
 <li><b>Eficiência:</b> coletado mais justificado, dividido pelo previsto.</li>
 <li><b>Visita:</b> sellers finalizados (com coleta ou justificativa de visita) sobre os sellers previstos. Meta ${META}%, atenção a partir de ${ALERTA}%.</li>
@@ -303,7 +304,7 @@ ${card('Visita por região', `Traço marca a meta de ${META}%`, barReg, '', bota
 
   function casa(r) {
     const [dim, v] = drill;
-    if (dim === 'cat') return r.cat === +v;
+    if (dim === 'cat') return v === '1' ? !!r.atraso : r.cat === +v;
     if (dim === 'gap') return r.cat === 3 && chaveGap(r) === v;
     return r[dim] === v;
   }

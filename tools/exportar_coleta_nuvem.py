@@ -1079,9 +1079,9 @@ def consultar_central(sessao, lote, renovar=True, confirmar=True):
     return achados
 
 
-def atualizar_performance(raw, sessao):
+def atualizar_performance(raw, sessao, exportados=()):
     try:
-        performance.atualizar(raw, PASTA_SAIDA, sessao and (lambda lote: consultar_central(sessao, lote)), log)
+        performance.atualizar(raw, PASTA_SAIDA, sessao and (lambda lote: consultar_central(sessao, lote)), log, exportados)
     except Exception as exc:
         log(f"ERRO Performance: {exc}")
         performance.marcar(PASTA_SAIDA, date.today().isoformat(), "central", True)
@@ -1233,7 +1233,7 @@ def executar(inicio, fim):
                 falhas.append(rotulo)
                 falhas_iso.append(dia.isoformat())
         sessao_ok = sessao
-        atualizar_performance(raw, sessao)
+        atualizar_performance(raw, sessao, resolvidos)
         sessao.cdp.fechar()
     except Erro as exc:
         log(f"ERRO: {exc}")
@@ -1262,7 +1262,7 @@ def executar(inicio, fim):
 
 def _inicio_padrao(hoje):
     """Ontem, ou antes se o indice publicado tiver dias que falharam ou faltaram: assim nenhum dia fica para tras."""
-    ini = hoje - timedelta(days=1)
+    ini = hoje - timedelta(days=2 if hoje.weekday() == 0 else 1)
     try:
         ix = json.loads((PASTA_SAIDA / "coleta-index.json").read_text())
         pend = [date.fromisoformat(d) for d in ix.get("falhas", []) + ix.get("faltando", [])]
