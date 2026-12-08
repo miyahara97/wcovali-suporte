@@ -20,7 +20,7 @@ export default ({ S }) => {
     pinta();
   }
   const reg = m => ({ ...m, ...ed.get(m.codigo) });
-  const falta = m => { const r = []; if (telefone(m).length < 10) r.push('telefone'); if (m.funcao === 'motorista' && !PLACA.test(m.placa || '')) r.push('placa'); if (m.funcao === 'motorista' && !m.veiculo) r.push('veículo'); if (m.funcao === 'ajudante' && !m.ajudante_de) r.push('motorista do ajudante'); return r; };
+  const falta = m => { const r = []; if (telefone(m).length < 10) r.push(m.telefone_imile ? 'WhatsApp completo' : 'telefone'); if (m.funcao === 'motorista' && !PLACA.test(m.placa || '')) r.push('placa'); if (m.funcao === 'motorista' && !m.veiculo) r.push('veículo'); if (m.funcao === 'ajudante' && !m.ajudante_de) r.push('motorista do ajudante'); return r; };
 
   function pinta() {
     const el = document.getElementById('mt'); if (!el) return;
