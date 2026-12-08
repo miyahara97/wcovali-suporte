@@ -576,7 +576,7 @@ JS_MSG_LOGIN = """(() => {
 })()"""
 
 
-JS_DIAG_LOGIN = """(() => 'campos=' + (window.__campos || '-') + ' | storage=' + Object.keys(localStorage).join(',') + ' | cookies=' + document.cookie.split(';').map(c => c.split('=')[0].trim()).join(',') + ' | tela=' + document.body.innerText.replace(/\s+/g, ' ').slice(0, 250))()"""
+JS_DIAG_LOGIN = """(() => 'campos=' + (window.__campos || '-') + ' | storage=' + Object.keys(localStorage).join(',') + ' | cookies=' + document.cookie.split(';').map(c => c.split('=')[0].trim()).join(',') + ' | tela=' + document.body.innerText.slice(0, 250))()"""
 
 
 def id_credencial():
