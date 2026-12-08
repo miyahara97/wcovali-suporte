@@ -41,7 +41,9 @@ jobs:
             # Horario de Brasilia: seg-sex 07h-23h, sabado 07h-20h, domingo nada
             dia=$(TZ=America/Sao_Paulo date +%u); h=$(TZ=America/Sao_Paulo date +%-H)
             if [ $dia -le 5 ]; then ate=23; elif [ $dia -eq 6 ]; then ate=20; else ate=0; fi
-            if [ $h -lt 7 ] || [ $h -ge $ate ]; then echo "fora do horario ($dia ${h}h)"; continue; fi
+            # 00:07 de terca a domingo: fecha a performance do dia anterior
+            fecha=0; if [ $h -eq 0 ] && [ $(date +%-M) -lt 37 ] && [ $dia -ne 1 ]; then fecha=1; fi
+            if [ $fecha -eq 0 ] && { [ $h -lt 7 ] || [ $h -ge $ate ]; }; then echo "fora do horario ($dia ${h}h)"; continue; fi
             gh workflow run publicar.yml --ref main && echo "disparado $(date -u +%H:%M)" || echo "falha ao disparar"
           done
       - name: Religar o relogio

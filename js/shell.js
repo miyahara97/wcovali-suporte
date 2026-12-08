@@ -20,7 +20,7 @@ function proximaAtualizacao(agora = Date.now()) {
   for (let i = 0; i < 4 * 1440; i++) {
     d.setUTCMinutes(d.getUTCMinutes() + 1);
     const dia = d.getUTCDay(), h = d.getUTCHours(), m = d.getUTCMinutes();
-    if ((dia !== 1 && h === 0 && m === 10) || (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22))) return d.toISOString();
+    if ((dia !== 1 && h === 0 && m === 7) || (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22))) return d.toISOString();
   }
   return '';
 }
