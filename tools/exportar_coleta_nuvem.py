@@ -93,7 +93,7 @@ ESPERA_CHROME_SEG = 20
 ESPERA_ESTADO_SEG = 15
 ESPERA_REGIAO_SEG = 15
 ESPERA_HEADERS_SEG = 15
-ESPERA_LOGIN_SEG = 20
+ESPERA_LOGIN_SEG = 45
 ESPERA_ELEMENTO_SEG = 15
 MAX_TENTATIVAS_CAPTURA = 8
 MAX_CLIQUES_QUERY = 4
@@ -823,7 +823,16 @@ class Sessao:
                 msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip().replace(IMILE_LOGIN, "***")[:300]
             except (CDPErro, CDPTimeout):
                 msg = ""
-            seguidas = (guarda.get("seguidas", 0) if guarda and guarda.get("id") == id_credencial() else 0) + 1
+            if "/imile/login 200 success" in msg:
+                log("Login aceito pelo iMile, mas a tela nao mudou; abrindo o sistema direto.")
+                self.navegar(SCAN_QUERY_URL)
+                if esperar(self.cdp, JS_ESTADO, ESPERA_ESTADO_SEG) == "logado":
+                    guarda_login_apagar()
+                    log("Login efetuado.")
+                    return
+                guarda_login_apagar()
+                raise Erro(f"O iMile aceitou a senha, mas o sistema nao abriu (pagina: {url_atual(self.cdp).split('?')[0]}).")
+            seguidas =(guarda.get("seguidas", 0) if guarda and guarda.get("id") == id_credencial() else 0) + 1
             bloqueado = seguidas >= LOGIN_FALHAS_PARA_BLOQUEAR
             guarda_login_gravar({"id": id_credencial(), "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "ts": time.time(), "msg": msg, "seguidas": seguidas})
             raise Erro(f"Login recusado pelo iMile. Mensagem da tela: {msg or 'nenhuma'}. Tentativa {seguidas} com esta senha" + ("; novas tentativas suspensas por 6h ou ate o segredo IMILE_SENHA mudar." if bloqueado else "."))
