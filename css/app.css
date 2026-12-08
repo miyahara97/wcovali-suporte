@@ -292,3 +292,4 @@ thead th{cursor:pointer;user-select:none}thead th:hover{color:var(--tx)}
 #mt-tab td:nth-child(3){min-width:142px}#mt-tab td:nth-child(8){min-width:120px}#mt-tab td:nth-child(2){min-width:260px}
 .fbar{flex-wrap:nowrap;overflow-x:auto;padding:8px 0 4px;margin-bottom:8px;scrollbar-width:thin}.fbar>*{flex:none}.fl-b{white-space:nowrap;padding:5px 8px;font-size:.78rem;gap:5px}.fbar{gap:5px}.fbar .fl-p{position:fixed;margin:0}
 #fn .ajf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#fn .ajf .inp{min-height:34px;padding:5px 10px}#fn .ajf .btn{padding:5px 12px}
+.lg-esq{margin-top:12px;color:var(--mut);font-size:.84rem}.lg-esq summary{cursor:pointer}.lg-esq p{margin-top:6px}
