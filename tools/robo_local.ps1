@@ -1,6 +1,6 @@
 param([switch]$Configurar)
 
-$base = Join-Path $env:LOCALAPPDATA 'wcovali-robo'
+$base = Join-Path $env:USERPROFILE '.wcovali-robo'
 $cred = Join-Path $base 'acesso.xml'
 $dados = Join-Path $base 'dados'
 $repo = Split-Path $PSScriptRoot
