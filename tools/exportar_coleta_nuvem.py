@@ -55,7 +55,9 @@ IMILE_SENHA = os.environ.get("IMILE_SENHA", "")
 REGIAO_ESPERADA = "DS FM WCL"
 
 CHROME_DEBUG_PORT = 9223  # 9222 e do perfil do NOR no script principal
-CHROME_PROFILE_PATH = os.path.join(tempfile.gettempdir(), "ChromeProfile_WCL")
+CHROME_PROFILE_PATH = os.environ.get("WC_PERFIL") or os.path.join(tempfile.gettempdir(), "ChromeProfile_WCL")
+VISIVEL = os.environ.get("WC_VISIVEL") == "1"
+ESPERA_CODIGO_SEG = 600
 
 PASTA_SAIDA = Path(os.environ.get("WC_SAIDA", "data"))
 
@@ -235,6 +237,8 @@ def garantir_chrome():
         "--lang=en-US",
         "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     ]
+    if VISIVEL:
+        cmd = [c for c in cmd if not c.startswith(("--headless", "--no-sandbox", "--disable-gpu", "--user-agent"))]
     nulo = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
     try:
         if os.name == "nt":
@@ -824,7 +828,15 @@ class Sessao:
                 msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip().replace(IMILE_LOGIN, "***")[:300]
             except (CDPErro, CDPTimeout):
                 msg = ""
-            if self.cdp.avaliar("window.__mfa === true", timeout=5):
+            mfa = self.cdp.avaliar("window.__mfa === true", timeout=5)
+            if mfa and VISIVEL:
+                log("O iMile pediu o codigo do e-mail: digite na janela do Chrome do robo (espera de 10 minutos).")
+                self.cdp.comando("Page.bringToFront")
+                if esperar(self.cdp, JS_FORA_DO_LOGIN, ESPERA_CODIGO_SEG) is not None:
+                    guarda_login_apagar()
+                    log("Login efetuado.")
+                    return
+            if mfa:
                 aviso = "O iMile aceitou a senha, mas exige o codigo de verificacao por e-mail (duas etapas)."
                 guarda_login_gravar({"id": id_credencial(), "quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "ts": time.time(), "msg": aviso, "seguidas": LOGIN_FALHAS_PARA_BLOQUEAR})
                 raise Erro(aviso)

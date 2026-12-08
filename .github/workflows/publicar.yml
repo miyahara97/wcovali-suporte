@@ -28,6 +28,9 @@ concurrency:
   group: publicar
   cancel-in-progress: false
 
+env:
+  ROBO_NA_NUVEM: "nao"
+
 jobs:
   publicar:
     runs-on: ubuntu-latest
@@ -48,14 +51,14 @@ jobs:
           ls dados | head -20
 
       - uses: actions/setup-python@v7
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && env.ROBO_NA_NUVEM == 'sim'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: tools/requisitos-nuvem.txt
 
       - name: Aguardar o outro robo do iMile terminar
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && env.ROBO_NA_NUVEM == 'sim'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,7 +70,7 @@ jobs:
           done
       - name: Exportar coletas do iMile
         id: exportar
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && env.ROBO_NA_NUVEM == 'sim'
         continue-on-error: true
         env:
           IMILE_LOGIN: ${{ secrets.IMILE_LOGIN }}
@@ -82,7 +85,7 @@ jobs:
           python tools/exportar_coleta_nuvem.py ${INICIO:+--inicio "$INICIO"} ${FIM:+--fim "$FIM"}
 
       - name: Guardar coletas na branch dados
-        if: github.event_name != 'push' && steps.exportar.outcome != 'skipped' && hashFiles('dados/coleta-index.json') != ''
+        if: github.event_name != 'push' && env.ROBO_NA_NUVEM == 'sim' && steps.exportar.outcome != 'skipped' && hashFiles('dados/coleta-index.json') != ''
         run: |
           rm -rf /tmp/pub && mkdir /tmp/pub && cp -r dados/. /tmp/pub/
           cd /tmp/pub
