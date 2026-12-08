@@ -14,13 +14,24 @@ const quando = iso => { const d = new Date(iso); return d.toLocaleDateString('pt
 let ultimoDs = null;
 
 /* as telas avisam quando os dados foram atualizados pela última vez */
+function proximaAtualizacao(agora = Date.now()) {
+  const d = new Date(agora - 3 * 3600e3);
+  d.setUTCSeconds(0, 0);
+  for (let i = 0; i < 4 * 1440; i++) {
+    d.setUTCMinutes(d.getUTCMinutes() + 1);
+    const dia = d.getUTCDay(), h = d.getUTCHours(), m = d.getUTCMinutes();
+    if ((dia !== 1 && h === 0 && m === 10) || (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22))) return d.toISOString();
+  }
+  return '';
+}
+
 const atualizado = ds => {
   ultimoDs = ds;
   const e = $('#upd'); if (!e) return;
   if (ds.demo) { e.textContent = 'Dados de demonstração'; e.parentElement.dataset.s = 'demo'; return; }
   const ix = ds.indice || {}, ref = ix.sucesso || ds.atualizado, idade = (Date.now() - new Date(ref)) / 60000;
-  e.textContent = (ix.primeiro_dia && ix.ultimo_dia ? `Coletas de ${br(ix.primeiro_dia)} a ${br(ix.ultimo_dia)} · ` : '') + 'atualizado ' + quando(ref);
-  if (ds.proxima) e.textContent = `Última atualização ${quando(ref)} · próxima prevista ${ds.proxima}`;
+  const prox = proximaAtualizacao(), hojeBr = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  e.textContent = `Última atualização ${quando(ref)} · próxima prevista ${prox.startsWith(hojeBr) ? '' : br(prox.slice(0, 10)) + ' '}${prox.slice(11, 16)}`;
   e.parentElement.dataset.s = idade <= 45 ? 'ok' : idade <= 120 ? 'warn' : 'bad';
 };
 
@@ -61,6 +72,7 @@ export function inicia(sessao) {
   $('#view').addEventListener('click', e => { const b = e.target.closest('[data-xlsx]'); if (b) exporta(b.dataset.xlsx, b.dataset.nome || document.title.split(' | ')[0]); });
   $('#sair').onclick = () => { auth.sai(); location.reload(); };
   addEventListener('hashchange', vai);
+  indiceDados().then(ix => atualizado({ demo: ix.demo, indice: ix, atualizado: ix.atualizado }));
   document.addEventListener('wc-tema', desenha);
   /* confere se o robô publicou dados novos; se sim, a tela se refaz sozinha */
   setInterval(async () => { if (document.hidden) return; const ix = await indiceDados(); if (versaoDados !== null && ix.atualizado !== versaoDados) renova(); versaoDados = ix.atualizado; }, ATUALIZA_MIN * 60000);

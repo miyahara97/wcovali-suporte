@@ -288,3 +288,5 @@ thead th{cursor:pointer;user-select:none}thead th:hover{color:var(--tx)}
 #mt-tab table{font-size:.8rem}#mt-tab th,#mt-tab td{padding:5px 6px}#mt-tab .inp{min-height:32px;padding:4px 8px;min-width:0}
 #mt-tab td:nth-child(2){min-width:230px}#mt-tab td:nth-child(3),#mt-tab td:nth-child(4){min-width:125px}#mt-tab td:nth-child(5){min-width:115px}#mt-tab td:nth-child(6){min-width:170px}
 #mt-tab td:nth-child(7),#mt-tab td:nth-child(8){min-width:95px}#mt-tab td:last-child{white-space:normal;min-width:120px;line-height:1.25}.mt-cod{font-variant-numeric:tabular-nums;color:var(--mut)}
+.card:has(.perfil),.card:has(#t-cart){align-self:start}.card:has(>#c-a){display:flex;flex-direction:column}.card>#c-a{flex:1;display:flex;flex-direction:column;justify-content:center}
+#mt-tab td:nth-child(3){min-width:142px}#mt-tab td:nth-child(8){min-width:120px}#mt-tab td:nth-child(2){min-width:260px}

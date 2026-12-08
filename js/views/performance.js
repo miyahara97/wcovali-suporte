@@ -22,17 +22,6 @@ const chaveGap = r => [r.mot, r.regiao || '—', r.cliente].join('|');
 const chaveSeller = r => r.seller.toUpperCase() + '|' + r.cliente;
 const coletorDe = (cat, st, mot) => cat > 1 ? '—' : st === 'DROP Recebeu' ? 'DROP' : st.startsWith('Coletado por ') ? st.slice(13) : mot.split(' - ')[0];
 
-export function proximaAtualizacao(agora = Date.now()) {
-  const d = new Date(agora - 3 * 3600e3);
-  d.setUTCSeconds(0, 0);
-  for (let i = 0; i < 4 * 1440; i++) {
-    d.setUTCMinutes(d.getUTCMinutes() + 1);
-    const dia = d.getUTCDay(), h = d.getUTCHours(), m = d.getUTCMinutes();
-    if ((dia !== 1 && h === 0 && m === 10) || (dia && (m === 7 || m === 37) && h >= 7 && h <= (dia === 6 ? 19 : 22))) return d.toISOString();
-  }
-  return '';
-}
-
 let solta = () => {}, drill = null, ranking = 'pen', busca = '';
 const cache = new Map();
 export let atualiza = null;
@@ -114,8 +103,7 @@ export default ({ S, depois, atualizado }) => {
       ...indice, coletas, ilegiveis: dias.filter((d, i) => !dados[i]),
       semColeta: semColeta.map(p => p.dia), previstoSemColeta: semColeta.reduce((a, p) => a + p.g.reduce((s, g) => s + g.at(-1), 0), 0),
     };
-    const prox = proximaAtualizacao(), hojeBr = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-    atualizado({ proxima: (prox.startsWith(hojeBr) ? '' : br(prox.slice(0, 10)) + ' ') + prox.slice(11, 16), demo: coletas.demo, indice: coletas, atualizado: indice?.atualizado || coletas.atualizado });
+    atualizado({ demo: coletas.demo, indice: coletas, atualizado: indice?.atualizado || coletas.atualizado });
     linhas = []; fora = [];
     for (const p of abertos.filter(p => p.coleta !== null)) {
       for (const g of p.g) {
@@ -154,7 +142,8 @@ export default ({ S, depois, atualizado }) => {
       dm('central', 'Consulta ao Central Waybill incompleta, status podem aparecer como "Sem consulta"'),
       ix.ilegiveis.length ? `<b>Não foi possível abrir:</b> ${ix.ilegiveis.map(br).join(', ')}.` : '',
     ].filter(Boolean);
-    return faixaDados({ demo: false, indice: ix.coletas }) + partes.map(p => `<div class="aviso" role="alert">${p}</div>`).join('');
+    if (!linhas.length && ix.semColeta.length) partes.length = 1;
+    return (ix.semColeta.length ? '' : faixaDados({ demo: false, indice: ix.coletas })) + partes.map(p => `<div class="aviso" role="alert">${p}</div>`).join('');
   }
 
   const botao = (dim, v, texto) => `<button type="button" class="pf-link" data-dim="${dim}" data-v="${esc(v)}">${esc(texto)}</button>`;
