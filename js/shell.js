@@ -63,7 +63,7 @@ export function inicia(sessao) {
 <aside class="rail" aria-label="Navegação"><img class="rail-logo" src="assets/icone.webp" alt="WCOVALI" width="40" height="40"><nav>${NAV.filter(n => permitidas().includes(n[0])).map(n => `<button data-v="${n[0]}">${icone(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
 <div class="main"><header class="top"><div><div class="kicker">Torre de controle · ${esc(ROLE[S.role])}</div><h1 id="ttl"></h1></div>
 <div class="top-r"><span class="upd"><i></i><span id="upd">Carregando…</span></span>
-<div class="usr"><span class="av">${esc(S.nome.slice(0, 1))}</span><div><b>${esc(S.nome)}</b><small>${esc(S.login)}</small></div><button class="btn" id="sair">Sair</button></div></div></header>
+<div class="usr"><span class="av">${esc(S.login.slice(0, 1).toUpperCase())}</span><b>${esc(S.login)}</b><button class="btn" id="sair">Sair</button></div></div></header>
 <main id="view" tabindex="-1"></main></div>`;
   $('#login').hidden = true; app.hidden = false;
   const tema = $('#tema-btn'); if (tema) $('.top-r').prepend(tema);   // botão de tema discreto no cabeçalho

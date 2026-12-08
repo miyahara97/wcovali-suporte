@@ -293,3 +293,7 @@ thead th{cursor:pointer;user-select:none}thead th:hover{color:var(--tx)}
 .fbar{flex-wrap:nowrap;overflow-x:auto;padding:8px 0 4px;margin-bottom:8px;scrollbar-width:thin}.fbar>*{flex:none}.fl-b{white-space:nowrap;padding:5px 8px;font-size:.78rem;gap:5px}.fbar{gap:5px}.fbar .fl-p{position:fixed;margin:0}
 #fn .ajf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#fn .ajf .inp{min-height:34px;padding:5px 10px}#fn .ajf .btn{padding:5px 12px}
 .lg-esq{margin-top:12px;color:var(--mut);font-size:.84rem}.lg-esq summary{cursor:pointer}.lg-esq p{margin-top:6px}
+.upd{font-size:.68rem;opacity:.75;gap:6px}.upd i{width:6px;height:6px;box-shadow:none;animation:none}
+.aviso,.demo{border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);color:var(--mut);font-size:.76rem;padding:6px 12px}.aviso b{color:var(--tx);font-weight:600}.aviso.ok{border-left-color:var(--ok)}.aviso.ruim{border-left-color:var(--bad)}.aviso:empty,.demo:empty{display:none}
+#mt-tab [data-k=telefone]::placeholder{color:var(--tx);opacity:1}
+@media (max-width:900px){.fbar,#pf .fbar{display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));overflow:visible}.fbar>*{min-width:0}.fbar .fl-b,#pf .fbar .fl-b{width:100%;min-height:38px;justify-content:space-between}}

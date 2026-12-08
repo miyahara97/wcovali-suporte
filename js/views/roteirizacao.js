@@ -63,7 +63,7 @@ export default ({ S }) => {
     const tr = r => { const k = chave(r), h = ultimo.get(r.vendedor);
       return `<tr data-k="${esc(k)}" tabindex="0" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
       <td><b>${esc(r.vendedor)}</b><small class="mut">${esc(r.id)}</small>${r.intel ? '<small class="ri">Roteirização inteligente</small>' : ''}</td>
-      <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td><td class="num c">${ordem.get(k) || '—'}</td><td class="num c">${media.has(String(r.id)) ? f.n1(media.get(String(r.id))) : '—'}</td>
+      <td>${esc(r.endereco)}<small class="mut">${esc(r.bairro)} · ${esc(r.cidade)}</small></td><td class="num">${esc(r.cep) || '—'}</td><td class="num c">${ordem.get(k) || '—'}</td><td class="num c">${media.has(String(r.id)) ? f.n(Math.round(media.get(String(r.id)))) : '—'}</td>
       <td><span class="mt">${esc(r.motorista) || '<i>sem motorista</i>'}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>${h ? `<small class="mut">${esc(h.por)} · ${quando(h.em)}</small>` : ''}</td></tr>`; };
 
     // painel estratégico do histórico
@@ -84,7 +84,7 @@ export default ({ S }) => {
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
         <label class="rz-lp">${LUPA}<input id="rz-q" class="inp" placeholder="Buscar motorista…" aria-label="Buscar motorista" autocomplete="off"></label><div id="rz-op"></div></form></dialog>`;
     document.getElementById('rz-hi').innerHTML = grid(card('Histórico de alterações', 'Quem mudou, quando e para onde a carga foi', hist, 'g12'));
-    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem', 'Ordem', 'Média de duas semanas'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base', ordem.get(chave(r)) || '', media.has(String(r.id)) ? +media.get(String(r.id)).toFixed(1) : '']) }));
+    EXPORTA.set('rz-xl', () => ({ cab: ['ID', 'Vendedor', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Motorista', 'Origem', 'Ordem', 'Média de duas semanas'], linhas: L.map(r => [...CAMPOS.map(c => String(r[c] ?? '')), r.intel ? 'Roteirização inteligente' : 'Base', ordem.get(chave(r)) || '', media.has(String(r.id)) ? Math.round(media.get(String(r.id))) : '']) }));
     liga(L, vis, validos);
   }
 
@@ -109,7 +109,7 @@ export default ({ S }) => {
       if (o.length > 1) { W.polyline(o.map(p => p.ll), { color: '#fff', weight: 5, opacity: .7, interactive: false }).addTo(camada);
         W.polyline(o.map(p => p.ll), { color: c, weight: 2.5, opacity: .9, dashArray: vis.length > 1 ? '6 5' : null, interactive: false }).addTo(camada); }
       o.forEach((p, j) => { const i = ordem.get(chave(p.r)) - 1;
-        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${tot}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n1(p.q) : '—'} pacotes/dia` + (j ? `<br>${f.n1(km(o[j - 1].ll, p.ll))} km da parada anterior` : '');
+        const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${tot}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n(Math.round(p.q)) : '—'} pacotes/dia` + (j ? `<br>${f.n1(km(o[j - 1].ll, p.ll))} km da parada anterior` : '');
         const mk = W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [18, 18] }) });
         mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(z + 2, 15), { duration: .6 })).addTo(camada);
       });

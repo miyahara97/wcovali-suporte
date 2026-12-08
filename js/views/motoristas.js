@@ -29,7 +29,7 @@ export default ({ S }) => {
     const motoristas = L.filter(m => m.funcao === 'motorista');
     const tr = m => { const fl = falta(m), mot = m.funcao === 'motorista';
       return `<tr data-c="${esc(m.codigo)}"><td class="mt-cod">${esc(m.codigo)}</td><td><input class="inp" data-k="nome" value="${esc(m.nome)}" aria-label="Nome no iMile"></td><td><input class="inp" data-k="cpf" inputmode="numeric" placeholder="${esc(m.cpf || 'CPF')}" value="${esc(m.novo_cpf || '')}" maxlength="14" aria-label="Novo CPF de ${esc(m.nome)}" title="Preencha só para trocar o CPF no iMile"></td>
-      <td><input class="inp" data-k="telefone" inputmode="tel" value="${esc(foneBR(telefone(m)))}" placeholder="${m.telefone_imile ? esc(m.telefone_imile) : 'DDD + número'}" aria-label="Telefone de ${esc(m.nome)}"></td>
+      <td><input class="inp" data-k="telefone" inputmode="tel" value="${esc(foneBR(telefone(m)))}" placeholder="${m.telefone_imile ? esc(foneBR(m.telefone_imile)) : 'DDD + número'}" aria-label="Telefone de ${esc(m.nome)}"></td>
       <td><select class="inp" data-k="funcao" aria-label="Função de ${esc(m.nome)}"><option value="motorista"${mot ? ' selected' : ''}>Motorista</option><option value="ajudante"${mot ? '' : ' selected'}>Ajudante</option></select></td>
       <td>${mot ? '<span class="mut">—</span>' : `<select class="inp" data-k="ajudante_de" aria-label="Motorista que ${esc(m.nome)} ajuda"><option value="">Escolher motorista</option>${motoristas.map(x => `<option value="${esc(x.codigo)}"${x.codigo === m.ajudante_de ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>`}</td>
       <td>${mot ? `<input class="inp" data-k="placa" value="${esc(m.placa || '')}" placeholder="ABC1D23" maxlength="8" aria-label="Placa">` : '<span class="mut">—</span>'}</td>
@@ -60,10 +60,17 @@ export default ({ S }) => {
       ed.set(c, { ...ed.get(c), ...(k === 'cpf' ? {} : { [k]: v }), ...(iMile ? { [iMile]: v } : {}) }); pinta();
     };
     const roda = (rot, p, ok) => { const box = $('mt-run'); box.className = 'aviso'; box.textContent = rot + ': enviando…';
-      executa('acoes.yml', { pedido: JSON.stringify({ ...p, por: S.login }) }, acompanha(box, rot)).then(r => { if (r?.conclusion === 'success') { ok?.(); box.innerHTML += ' · o site publica os dados novos em ~2 min.'; } }).catch(e => { box.textContent = rot + ': ' + e.message; }); };
+      executa('acoes.yml', { pedido: JSON.stringify({ ...p, por: S.login }) }, acompanha(box, rot)).then(r => { if (r?.conclusion !== 'success') return; const cls = box.className, html = box.innerHTML; ok?.(); const b = $('mt-run'); if (b) { b.className = cls; b.innerHTML = html + ' · o site publica os dados novos em ~2 min.'; } }).catch(e => { box.textContent = rot + ': ' + e.message; }); };
     $('mt-sync').onclick = () => roda('Sincronizar com iMile', { acao: 'motoristas' });
     if ($('mt-desf')) $('mt-desf').onclick = () => { ed.clear(); pinta(); };
-    if ($('mt-salvar')) $('mt-salvar').onclick = () => roda('Salvar cadastro', { acao: 'cadastro', set: [...ed].map(([codigo, x]) => { const m = C.motoristas.find(y => y.codigo === codigo); return { codigo, funcao: m.funcao, placa: m.placa, veiculo: m.veiculo, telefone: m.telefone, ...x }; }) }, () => ed.clear());
+    if ($('mt-salvar')) $('mt-salvar').onclick = () => {
+      const ruim = $('mt-tab').querySelector(':invalid'); if (ruim) { ruim.reportValidity(); return; }
+      const envio = [...ed], acha = c => C.motoristas.find(y => y.codigo === c);
+      roda('Salvar cadastro', { acao: 'cadastro', set: envio.map(([codigo, x]) => { const m = acha(codigo); return { codigo, funcao: m.funcao, placa: m.placa, veiculo: m.veiculo, telefone: m.telefone, ...x }; }) }, () => {
+        for (const [c, x] of envio) { Object.assign(acha(c) || {}, Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('novo_')))); if (ed.get(c) === x) ed.delete(c); }
+        pinta();
+      });
+    };
   }
   return '<div id="mt"><p class="vazio">Carregando motoristas…</p></div>';
 };
