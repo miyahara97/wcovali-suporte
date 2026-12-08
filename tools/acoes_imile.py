@@ -450,7 +450,18 @@ def acao_usuarios(p, raw):
     USERS.write_text(json.dumps(D, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro, "usuarios": acao_usuarios}
+def acao_permissoes(p, raw):
+    telas = {"visao", "coletas", "performance", "forecast", "roteirizacao", "financeiro", "avisos"}
+    acc = p.get("acc") or {}
+    if not acc or set(acc) - {"colaborador", "ajudante", "motorista"} or any(set(v) - telas for v in acc.values()):
+        raise ValueError("Permissoes invalidas.")
+    D = json.loads(USERS.read_text(encoding="utf-8"))
+    D["acc"] = acc
+    USERS.write_text(json.dumps(D, ensure_ascii=False, indent=2), encoding="utf-8")
+    registra("Permissoes", "-", "SUCESSO", "gravadas")
+
+
+ACOES = {"permissoes": acao_permissoes, "atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro, "usuarios": acao_usuarios}
 
 
 def ler_pedido():

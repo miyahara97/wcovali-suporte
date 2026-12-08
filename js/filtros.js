@@ -78,6 +78,7 @@ export function ligaFiltros(root, campos, onChange) {
     if (t.closest('.fl-b')) {
       const p = fl.querySelector('.fl-p'), abrir = p.hidden; fecha(); p.hidden = !abrir; fl.querySelector('.fl-b').setAttribute('aria-expanded', String(abrir));
       if (abrir && fl.dataset.f === 'periodo') { cal = { mes: F.fim.slice(0, 7), a: null }; desenhaCal(p, cal); }
+      if (abrir) { const r = fl.getBoundingClientRect(); p.style.top = r.bottom + 4 + 'px'; p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px'; }
       if (abrir && p.querySelector('.fl-q')) p.querySelector('.fl-q').focus();
       return;
     }
@@ -100,6 +101,6 @@ export function ligaFiltros(root, campos, onChange) {
   });
   /* fecha a caixa aberta em qualquer clique fora dela (inclusive no vazio da barra) */
   const fora = e => { const fl = e.target.closest && e.target.closest('.fl'); bar.querySelectorAll('.fl-p:not([hidden])').forEach(p => { if (p.parentElement !== fl) { p.hidden = true; p.parentElement.querySelector('.fl-b').setAttribute('aria-expanded', 'false'); } }); }, tecla = e => { if (e.key === 'Escape') fecha(); };
-  document.addEventListener('pointerdown', fora); document.addEventListener('keydown', tecla);
-  return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', tecla); };
+  document.addEventListener('pointerdown', fora); document.addEventListener('keydown', tecla); addEventListener('scroll', fecha); bar.addEventListener('scroll', fecha);
+  return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', tecla); removeEventListener('scroll', fecha); };
 }

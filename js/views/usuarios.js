@@ -1,5 +1,5 @@
 import { esc, card, grid, tabela, botaoExcel } from '../ui.js';
-import { ROLE } from '../acesso.js';
+import { ROLE, ACC, NAV } from '../acesso.js';
 import { cifraAcesso } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
 import motoristas from './motoristas.js';
@@ -37,7 +37,20 @@ export default (ctx) => {
       } catch (e) { box.textContent = 'Salvar acesso: ' + e.message; }
     };
   });
+  const perfis = ['colaborador', 'ajudante', 'motorista'];
+  const matriz = tabela([['Menu'], ...perfis.map(p => [ROLE[p], 'r'])], NAV.filter(([k]) => k !== 'usuarios').map(([k, nome]) => `<tr><td>${esc(nome)}</td>${perfis.map(p => `<td class="r"><input type="checkbox" data-acc="${p}" value="${k}"${ACC[p].includes(k) ? ' checked' : ''}${k === 'avisos' ? ' disabled' : ''} aria-label="${ROLE[p]} vê ${esc(nome)}"></td>`).join('')}</tr>`), 't-acc');
+  when('acc-salvar', b => {
+    b.onclick = async () => {
+      const box = document.getElementById('acc-run'); box.className = 'aviso'; box.textContent = 'Salvar permissões: enviando…';
+      const acc = Object.fromEntries(perfis.map(p => [p, [...document.querySelectorAll(`[data-acc="${p}"]:checked`)].map(c => c.value)]));
+      try {
+        const run = await executa('acoes.yml', { pedido: JSON.stringify({ acao: 'permissoes', acc, por: S.login }) }, acompanha(box, 'Salvar permissões'));
+        if (run?.conclusion === 'success') box.innerHTML += ' · vale no próximo acesso (o site publica em ~1 min).';
+      } catch (e) { box.textContent = 'Salvar permissões: ' + e.message; }
+    };
+  });
   return motoristas(ctx) + grid(
+    card('O que cada perfil vê', 'Administrador vê tudo. Marque os menus dos demais e salve.', '<div id="acc-run"></div>' + matriz, 'g12', '<button type="button" class="btn pri xl" id="acc-salvar">Salvar permissões</button>'),
     card('Contas de acesso ao portal', Object.entries(por).map(([r, n]) => `${n} ${ROLE[r] || r}`).join(' · '), tabela([['Usuário'], ['Nome'], ['Perfil'], ['Situação'], ['']], rows, 't-user'), 'g12', botaoExcel('t-user', 'Acessos')),
     card('Criar ou editar acesso', 'Clique em Editar na tabela ou preencha um novo. A senha é cifrada neste aparelho; só o resultado cifrado vai para a nuvem.', form, 'g12'));
 };

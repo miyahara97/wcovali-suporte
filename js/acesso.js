@@ -7,3 +7,4 @@ export const ACC = {
   motorista: ['avisos'],
 };
 export const ROLE = { admin: 'Administrador', colaborador: 'Colaborador', ajudante: 'Ajudante', motorista: 'Motorista' };
+try { const r = await fetch('data/users.json', { cache: 'no-store' }); const { acc } = await r.json(); for (const [papel, telas] of Object.entries(acc || {})) if (papel !== 'admin' && ACC[papel]) ACC[papel] = [...new Set([...telas, 'avisos'])]; } catch (e) { /* sem regras salvas: vale o padrao */ }
