@@ -26,9 +26,12 @@ export function intervalo(p) {
 export const rotuloPeriodo = () => (F.preset === 'custom' ? '' : ROTULO[F.preset] + ' · ') + (F.ini === F.fim ? br(F.ini) : br(F.ini) + ' – ' + br(F.fim));
 
 /* ---- estado: algum filtro fora do padrão? o botão "Limpar filtros" aparece e volta tudo ao padrão (período = esta semana) ---- */
-export const filtrado = campos => campos.some(k => k === 'periodo' ? F.preset !== 'semana' : F[k].size > 0);
+let padrao = 'semana';
+const aplica = p => { F.preset = p; [F.ini, F.fim] = intervalo(p); };
+export function padraoPeriodo(p) { if (F.preset === padrao) aplica(p); padrao = p; }
+export const filtrado = campos => campos.some(k => k === 'periodo' ? F.preset !== padrao : F[k].size > 0);
 export function limpaFiltros(campos) {
-  for (const k of campos) { if (k === 'periodo') { F.preset = 'semana'; [F.ini, F.fim] = intervalo('semana'); } else F[k].clear(); }
+  for (const k of campos) { if (k === 'periodo') aplica(padrao); else F[k].clear(); }
 }
 
 /* ---- HTML ---- */

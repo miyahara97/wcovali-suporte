@@ -5,6 +5,7 @@ import { limpa } from './charts.js';
 import { indiceDados } from './coleta.js';
 import { ATUALIZA_MIN } from './config.js';
 import * as auth from './auth.js';
+import { padraoPeriodo } from './filtros.js';
 
 let S, view, anterior = null, seq = 0, post = [], versaoDados = null;
 const permitidas = () => ACC[S.role] || ['avisos'];
@@ -87,6 +88,7 @@ function vai() {
   if (alvo !== k) history.replaceState(null, '', '#' + alvo);
   if (alvo === view) return;
   view = alvo;
+  padraoPeriodo(view === 'performance' ? 'hoje' : 'semana');
   document.querySelectorAll('.rail [data-v]').forEach(b => { if (b.dataset.v === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#ttl').textContent = titulo(view);
   document.title = titulo(view) + ' | Área do Funcionário · WCOVALI';
