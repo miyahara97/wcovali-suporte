@@ -35,6 +35,13 @@ export async function decifra(caminho) {
   if (!k) throw new Error('sem chave');
   return abre(b2u(k), await getJSON(caminho));
 }
+export async function decifraGz(caminho) {
+  const raw = localStorage.getItem(KEYK);
+  if (!raw) throw new Error('sem chave');
+  const o = await getJSON(caminho), k = await crypto.subtle.importKey('raw', b2u(raw), { name: 'AES-GCM' }, false, ['decrypt']);
+  const gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(o.iv) }, k, b2u(o.ct));
+  return new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+}
 export const sellers = () => ler(SELK);
 
 /* Cadastro de acesso feito no navegador do admin: perfil cifrado com a chave dos dados e, se houver senha,

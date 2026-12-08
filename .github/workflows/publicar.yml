@@ -101,6 +101,7 @@ jobs:
           mkdir _site
           tar --exclude=.git --exclude=.github --exclude=tools --exclude=dados --exclude=_site -cf - . | tar -x -C _site
           if ls dados/coleta-*.json >/dev/null 2>&1; then cp dados/coleta-*.json _site/data/; fi
+          cp dados/perf-*.json dados/forecast-*.json _site/data/ 2>/dev/null || true
           pip install -q cryptography openpyxl
           if ls dados/coleta-2*.json >/dev/null 2>&1; then python tools/gerar_totais.py dados _site/data; fi
           if [ -n "$WC_DATA_KEY" ] && [ -f data/roteirizacao.json ]; then python tools/forecast_calc.py _site/data || true; fi

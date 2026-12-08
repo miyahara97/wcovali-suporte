@@ -35,6 +35,7 @@ if os.name == "nt":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coleta_io  # noqa: E402
+import performance  # noqa: E402
 
 for _fluxo in (sys.stdout, sys.stderr):
     if hasattr(_fluxo, "reconfigure"):
@@ -64,6 +65,11 @@ IMILE_HOST_MARCADOR = "//ds.imile.com/"
 SCAN_QUERY_URL = "https://ds.imile.com/#/DSOperation/ScanManagement/ScanQuery?listType=Pickup"
 SCAN_QUERY_MARCADOR = "ScanQuery"
 SCAN_QUERY_API = "/lm/express/report/v1/biz/receive/query"
+CENTRAL_QUERY_API = "/saastms/v1/biz/waybillInfo/searchWaybill"
+RESULT_CODE_LOTE_GRANDE = "22188"
+CENTRAL_TIMEOUT_SEG = 120
+CENTRAL_LOTE_VAZIO_SUSPEITO = 50
+CAMPOS_CENTRAL = ("problemType", "problemReason", "lastProblemDate", "customerDeclaredValue", "receiveStation", "pickUpUserName")
 SELETOR_REGIAO = "div.ProTopbar-ActionItem-text"
 XPATH_USUARIO = '//input[@placeholder="Please enter username" or @placeholder="请输入用户名"]'
 XPATH_SENHA = '//input[@placeholder="Please enter password" or @placeholder="请输入密码"]'
@@ -149,6 +155,10 @@ class ApiTransitoria(Erro):
 
 
 class ApiAutenticacao(Erro):
+    pass
+
+
+class ApiLoteGrande(Erro):
     pass
 
 
@@ -953,7 +963,7 @@ def _inteiro(v):
     return None
 
 
-def _interpretar(resposta):
+def _resultado(resposta, projetar):
     if not isinstance(resposta, dict):
         raise ApiTransitoria(f"retorno inesperado do navegador: {resposta!r:.200}")
     if resposta.get("erro"):
@@ -973,7 +983,7 @@ def _interpretar(resposta):
     if status != 200:
         raise Erro(f"API respondeu HTTP {status}: {corpo[:200]!r}")
     try:
-        dados = json.loads(corpo, object_hook=_projetar_registro, parse_float=Decimal)
+        dados = json.loads(corpo, object_hook=projetar, parse_float=Decimal)
     except ValueError as exc:
         raise ApiTransitoria(f"resposta da API nao e JSON valido ({exc})") from exc
     if not isinstance(dados, dict):
@@ -984,10 +994,17 @@ def _interpretar(resposta):
             raise ApiAutenticacao(f"token expirado (resultCode {codigo})")
         if codigo == RESULT_CODE_SISTEMA_OCUPADO:
             raise ApiTransitoria(f"sistema ocupado (resultCode {codigo})")
+        if codigo == RESULT_CODE_LOTE_GRANDE:
+            raise ApiLoteGrande(f"lote grande demais (resultCode {codigo})")
         raise Erro(f"API retornou erro: {dados.get('message')} (resultCode={codigo})")
     resultado = dados.get("resultObject") or {}
     if not isinstance(resultado, dict):
         raise Erro(f"Estrutura inesperada em resultObject: {resultado!r:.200}")
+    return resultado
+
+
+def _interpretar(resposta):
+    resultado = _resultado(resposta, _projetar_registro)
     registros = resultado.get("results") or []
     if not isinstance(registros, list) or any(not isinstance(r, tuple) for r in registros):
         raise Erro(f"Estrutura inesperada em results: {registros!r:.200}")
@@ -1017,6 +1034,57 @@ def consultar_pagina(sessao, pagina, tamanho, inicio, fim, exigir_registros=Fals
             log(f"Consulta da pagina {pagina} falhou: {ultimo_erro}. Tentativa {tentativa}/{MAX_TENTATIVAS_API}. Nova em {espera}s...")
             time.sleep(espera)
     raise Erro(f"Consulta da pagina {pagina} falhou apos {MAX_TENTATIVAS_API} tentativas: {ultimo_erro}")
+
+
+def consultar_central(sessao, lote, renovar=True, confirmar=True):
+    hoje = date.today().isoformat()
+    corpo = json.dumps({
+        "currentPage": 1, "showCount": len(lote), "waybillNos": lote, "referenceNos": [], "labelOrderCodes": [],
+        "mainWaybillNos": [], "platformNos": [], "dateSearchType": "waybill",
+        "startTime": f"{hoje} 00:00:00", "endTime": f"{hoje} 23:59:59", "actualReceiveStation": "",
+    })
+    expressao = JS_FETCH % {"TIMEOUT": CENTRAL_TIMEOUT_SEG * 1000, "URL": json.dumps(CENTRAL_QUERY_API), "CORPO": json.dumps(corpo)}
+    meio = len(lote) // 2
+    ultimo_erro, registros = "", None
+    for tentativa in range(1, MAX_TENTATIVAS_API + 1):
+        try:
+            resposta = sessao.cdp.avaliar(expressao, aguardar_promise=True, timeout=CENTRAL_TIMEOUT_SEG + CDP_MARGEM_FETCH_SEG)
+            registros = _resultado(resposta, None).get("results") or []
+            if not registros and confirmar and len(lote) > CENTRAL_LOTE_VAZIO_SUSPEITO:
+                registros = None
+                raise ApiTransitoria("Central Waybill devolveu lote vazio")
+            break
+        except ApiAutenticacao:
+            if not renovar:
+                raise
+            sessao.preparar()
+            return consultar_central(sessao, lote, False, confirmar)
+        except (ApiTransitoria, CDPTimeout, CDPErro) as exc:
+            ultimo_erro = str(exc)
+        except Erro as exc:
+            if meio and (isinstance(exc, ApiLoteGrande) or "HTTP 524" in str(exc)):
+                return {**consultar_central(sessao, lote[:meio], renovar, confirmar), **consultar_central(sessao, lote[meio:], renovar, confirmar)}
+            raise
+        if tentativa < MAX_TENTATIVAS_API:
+            time.sleep(min(ESPERA_BASE_RETENTATIVA_SEG * 2 ** (tentativa - 1), ESPERA_MAX_RETENTATIVA_SEG))
+    if registros is None:
+        raise Erro(f"Central Waybill falhou apos {MAX_TENTATIVAS_API} tentativas: {ultimo_erro}")
+    if registros and not getattr(consultar_central, "campos_vistos", False):
+        consultar_central.campos_vistos = True
+        log(f"Central Waybill: campos da resposta: {', '.join(sorted(registros[0]))}")
+    achados = {str(r.get("waybillNo")): ["" if r.get(c) is None else str(r.get(c)) for c in CAMPOS_CENTRAL] for r in registros}
+    faltam = [w for w in lote if w not in achados]
+    if faltam and len(faltam) < len(lote):
+        achados.update(consultar_central(sessao, faltam, renovar, False))
+    return achados
+
+
+def atualizar_performance(raw, sessao):
+    try:
+        performance.atualizar(raw, PASTA_SAIDA, sessao and (lambda lote: consultar_central(sessao, lote)), log)
+    except Exception as exc:
+        log(f"ERRO Performance: {exc}")
+        performance.marcar(PASTA_SAIDA, date.today().isoformat(), "central", True)
 
 
 def paginar(sessao, primeira, total, inicio, fim):
@@ -1138,6 +1206,8 @@ def executar(inicio, fim):
     log(f"{len(dias)} dia(s) a exportar: {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}.")
 
     resumo, falhas, falhas_iso, resolvidos = [], [], [], []
+    performance.congelar(raw, PASTA_SAIDA, log)
+    sessao_ok = None
     try:
         garantir_chrome()
         sessao = Sessao(conectar_aba())
@@ -1154,6 +1224,7 @@ def executar(inicio, fim):
                     resolvidos.append(dia.isoformat())
                     continue
                 linhas = coleta_io.aplicar_dia(raw, PASTA_SAIDA, dia, registros)
+                performance.guardar_bipes(raw, PASTA_SAIDA, dia, registros)
                 log(f"{rotulo}: {len(registros)} registros ({linhas} linhas agregadas) em {time.perf_counter() - t0:.1f}s")
                 resumo.append((rotulo, len(registros), distintos, sem_wb, fora))
                 resolvidos.append(dia.isoformat())
@@ -1161,6 +1232,8 @@ def executar(inicio, fim):
                 log(f"ERRO em {rotulo}: {exc}")
                 falhas.append(rotulo)
                 falhas_iso.append(dia.isoformat())
+        sessao_ok = sessao
+        atualizar_performance(raw, sessao)
         sessao.cdp.fechar()
     except Erro as exc:
         log(f"ERRO: {exc}")
@@ -1169,6 +1242,8 @@ def executar(inicio, fim):
                 falhas.append(dia.strftime("%d/%m/%Y"))
                 falhas_iso.append(dia.isoformat())
     finally:
+        if sessao_ok is None:
+            atualizar_performance(raw, None)
         meses = coleta_io.atualizar_indice(PASTA_SAIDA, raw, falhas_iso, resolvidos)
 
     log("---------------- RESUMO ----------------")
