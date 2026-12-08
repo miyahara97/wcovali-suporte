@@ -550,9 +550,23 @@ JS_REGIAO = """(() => {
 LOGIN_FALHAS_PARA_BLOQUEAR = 3
 LOGIN_PAUSA_SEG = 6 * 3600
 GUARDA_LOGIN = Path(os.environ.get("WC_GUARDA_LOGIN") or (PASTA_SAIDA / "login-recusado.json"))
+JS_OUVIR_LOGIN = """(() => {
+    window.__resp = [];
+    const anota = (url, status, corpo) => {
+        if (!/login|auth|token|captcha|verify/i.test(url)) return;
+        let j = {}; try { j = JSON.parse(corpo) || {}; } catch (e) {}
+        window.__resp.push([new URL(url, location.href).pathname, status, j.resultCode || j.code || '', j.message || j.msg || ''].join(' '));
+    };
+    const abre = XMLHttpRequest.prototype.open, envia = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { this.__u = String(u); return abre.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () { this.addEventListener('loadend', () => { let c = ''; try { c = this.responseText; } catch (e) {} anota(this.__u, this.status, c); }); return envia.apply(this, arguments); };
+    const busca = window.fetch;
+    window.fetch = async function (u) { const r = await busca.apply(this, arguments); r.clone().text().then(c => anota(String(u.url || u), r.status, c)); return r; };
+    return true;
+})()"""
 JS_MSG_LOGIN = """(() => {
-    const t = [];
-    for (const e of document.querySelectorAll('.el-message, .el-message-box__message, .el-form-item__error, .el-notification__content, .ant-message-notice, .ant-form-item-explain-error, [role=alert]')) {
+    const t = [...(window.__resp || [])];
+    for (const e of document.querySelectorAll('.el-message, .el-message-box__message, .el-form-item__error, .el-notification__content, .ant-message-notice, .ant-form-item-explain-error, [role=alert], .MuiAlert-message, .MuiSnackbarContent-message, .MuiFormHelperText-root.Mui-error, .MuiDialogContent-root')) {
         const x = (e.innerText || '').trim();
         if (x && e.offsetParent !== null && !t.includes(x)) t.push(x);
     }
@@ -801,11 +815,12 @@ class Sessao:
             raise Erro("Campo de usuario nao apareceu na tela de login.")
         preencher_campo(self.cdp, js_xpath(XPATH_USUARIO), IMILE_LOGIN, "usuario")
         preencher_campo(self.cdp, js_xpath(XPATH_SENHA), IMILE_SENHA, "senha")
+        self.cdp.avaliar(JS_OUVIR_LOGIN)
         if not esperar(self.cdp, JS_CLICAR_LOGIN, ESPERA_ELEMENTO_SEG):
             raise Erro("Botao Login nao encontrado/clicavel.")
         if esperar(self.cdp, JS_FORA_DO_LOGIN, ESPERA_LOGIN_SEG) is None:
             try:
-                msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip()[:200]
+                msg = (self.cdp.avaliar(JS_MSG_LOGIN, timeout=5) or "").strip().replace(IMILE_LOGIN, "***")[:300]
             except (CDPErro, CDPTimeout):
                 msg = ""
             seguidas = (guarda.get("seguidas", 0) if guarda and guarda.get("id") == id_credencial() else 0) + 1
