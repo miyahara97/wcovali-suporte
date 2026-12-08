@@ -285,3 +285,6 @@ thead th{cursor:pointer;user-select:none}thead th:hover{color:var(--tx)}
 #det{width:min(1400px,95vw);max-height:90vh;padding:0;border:0;border-radius:var(--r);background:none;color:var(--tx)}#det::backdrop{background:rgba(10,14,30,.5)}#det .pf-rola{max-height:70vh}
 .foto{padding:16px 24px 40px;max-width:1500px;width:100%}#view.oculto{position:absolute;left:-200vw}
 @media (max-width:900px){.foto{padding:16px 16px 40px}}
+#mt-tab table{font-size:.8rem}#mt-tab th,#mt-tab td{padding:5px 6px}#mt-tab .inp{min-height:32px;padding:4px 8px;min-width:0}
+#mt-tab td:nth-child(2){min-width:230px}#mt-tab td:nth-child(3),#mt-tab td:nth-child(4){min-width:125px}#mt-tab td:nth-child(5){min-width:115px}#mt-tab td:nth-child(6){min-width:170px}
+#mt-tab td:nth-child(7),#mt-tab td:nth-child(8){min-width:95px}#mt-tab td:last-child{white-space:normal;min-width:120px;line-height:1.25}.mt-cod{font-variant-numeric:tabular-nums;color:var(--mut)}

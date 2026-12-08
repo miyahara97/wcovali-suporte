@@ -1,6 +1,6 @@
 """Executor das acoes do site no iMile (GitHub Actions). Porte da extensao IMILE & WCOVALI.
 
-Pedido (JSON em PEDIDO, vindo do botao do site ou do agendamento):
+Pedido (JSON em PEDIDO no agendamento; no botao do site, lido do arquivo do evento para nao aparecer no log):
   {"acao": "atribuir", "overrides": {chave: motorista}}       forecast do dia -> assignNew por motorista
   {"acao": "trocar", "chaves": [chave...], "motorista": nome}   pacotes ja atribuidos dos sellers -> novo motorista
   {"acao": "desatribuir"}                                       tudo em Pickup In-Transit dos ultimos 21 dias
@@ -395,7 +395,7 @@ def acao_cadastro(p, raw):
         imile = {k: (re.sub(r"\D", "", v) if k in ("telefone", "cpf") else v.upper() if k == "nome" else v) for k, v in imile.items() if v}
         if imile:
             if imile.get("telefone") and not re.fullmatch(r"\d{10,11}", imile["telefone"]):
-                raise RuntimeError(f"Telefone invalido: {imile['telefone']} (DDD + numero).")
+                raise RuntimeError(f"Telefone invalido para {x.get('codigo')} (DDD + numero).")
             if imile.get("veiculo") and cad.get("veiculos") and imile["veiculo"] not in cad["veiculos"]:
                 raise RuntimeError(f"Tipo de veiculo {imile['veiculo']} nao existe no iMile. Validos: {', '.join(cad['veiculos'])}.")
             im = im or IMile()
@@ -418,7 +418,8 @@ def acao_cadastro(p, raw):
         placa = fcalc.limpo(x.get("placa")).upper().replace("-", "")
         if funcao == "motorista" and placa and not re.fullmatch(r"[A-Z]{3}\d[A-Z0-9]\d{2}", placa):
             raise RuntimeError(f"Placa invalida para {m['nome']}: {placa}")
-        m.update(funcao=funcao, placa=placa if funcao == "motorista" else "", veiculo=fcalc.limpo(x.get("veiculo")) if funcao == "motorista" else "",
+        m.update(funcao=funcao, ajudante_de=str(x.get("ajudante_de", m.get("ajudante_de")) or "").upper() if funcao == "ajudante" else "",
+                 placa=placa if funcao == "motorista" else "", veiculo=fcalc.limpo(x.get("veiculo")) if funcao == "motorista" else "",
                  telefone="".join(c for c in str(x.get("telefone") or "") if c.isdigit()))
         n += 1
     gravar_cadastro(raw, cad)
@@ -452,8 +453,15 @@ def acao_usuarios(p, raw):
 ACOES = {"atribuir": acao_atribuir, "trocar": acao_trocar, "desatribuir": acao_desatribuir, "base": acao_base, "motoristas": acao_motoristas, "cadastro": acao_cadastro, "usuarios": acao_usuarios}
 
 
+def ler_pedido():
+    texto = os.environ.get("PEDIDO")
+    if not texto and os.environ.get("GITHUB_EVENT_PATH"):
+        texto = (json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")).get("inputs") or {}).get("pedido")
+    return json.loads(texto or "{}")
+
+
 def main():
-    p = json.loads(os.environ.get("PEDIDO") or "{}")
+    p = ler_pedido()
     acao = ACOES.get(p.get("acao"))
     if not acao:
         sys.exit(f"Acao desconhecida: {p.get('acao')!r}")

@@ -20,16 +20,18 @@ export default ({ S }) => {
     pinta();
   }
   const reg = m => ({ ...m, ...ed.get(m.codigo) });
-  const falta = m => { const r = []; if (telefone(m).length < 10) r.push('telefone'); if (m.funcao === 'motorista' && !PLACA.test(m.placa || '')) r.push('placa'); if (m.funcao === 'motorista' && !m.veiculo) r.push('veículo'); return r; };
+  const falta = m => { const r = []; if (telefone(m).length < 10) r.push('telefone'); if (m.funcao === 'motorista' && !PLACA.test(m.placa || '')) r.push('placa'); if (m.funcao === 'motorista' && !m.veiculo) r.push('veículo'); if (m.funcao === 'ajudante' && !m.ajudante_de) r.push('motorista do ajudante'); return r; };
 
   function pinta() {
     const el = document.getElementById('mt'); if (!el) return;
     const L = C.motoristas.filter(m => m.ativo !== false).map(reg), pend = L.filter(m => falta(m).length);
     const q = norm(busca), lista = L.filter(m => (!soPend || falta(m).length) && (!q || norm(`${m.nome} ${m.codigo} ${m.placa}`).includes(q)));
+    const motoristas = L.filter(m => m.funcao === 'motorista');
     const tr = m => { const fl = falta(m), mot = m.funcao === 'motorista';
-      return `<tr data-c="${esc(m.codigo)}"><td><input class="inp" data-k="nome" value="${esc(m.nome)}" aria-label="Nome no iMile"><small class="mut">${esc(m.codigo)}</small></td><td><input class="inp" data-k="cpf" inputmode="numeric" placeholder="${esc(m.cpf || 'CPF')}" value="${esc(m.novo_cpf || '')}" maxlength="14" aria-label="Novo CPF de ${esc(m.nome)}" title="Preencha só para trocar o CPF no iMile"></td>
+      return `<tr data-c="${esc(m.codigo)}"><td class="mt-cod">${esc(m.codigo)}</td><td><input class="inp" data-k="nome" value="${esc(m.nome)}" aria-label="Nome no iMile"></td><td><input class="inp" data-k="cpf" inputmode="numeric" placeholder="${esc(m.cpf || 'CPF')}" value="${esc(m.novo_cpf || '')}" maxlength="14" aria-label="Novo CPF de ${esc(m.nome)}" title="Preencha só para trocar o CPF no iMile"></td>
       <td><input class="inp" data-k="telefone" inputmode="tel" value="${esc(foneBR(telefone(m)))}" placeholder="${m.telefone_imile ? esc(m.telefone_imile) : 'DDD + número'}" aria-label="Telefone de ${esc(m.nome)}"></td>
       <td><select class="inp" data-k="funcao" aria-label="Função de ${esc(m.nome)}"><option value="motorista"${mot ? ' selected' : ''}>Motorista</option><option value="ajudante"${mot ? '' : ' selected'}>Ajudante</option></select></td>
+      <td>${mot ? '<span class="mut">—</span>' : `<select class="inp" data-k="ajudante_de" aria-label="Motorista que ${esc(m.nome)} ajuda"><option value="">Escolher motorista</option>${motoristas.map(x => `<option value="${esc(x.codigo)}"${x.codigo === m.ajudante_de ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>`}</td>
       <td>${mot ? `<input class="inp" data-k="placa" value="${esc(m.placa || '')}" placeholder="ABC1D23" maxlength="8" aria-label="Placa">` : '<span class="mut">—</span>'}</td>
       <td>${mot ? `<input class="inp" data-k="veiculo" list="mt-vei" value="${esc(m.veiculo || m.veiculo_imile || '')}" placeholder="Tipo (iMile)" aria-label="Veículo">` : '<span class="mut">—</span>'}</td>
       <td>${fl.length ? `<small class="wn">Falta ${fl.join(', ')}</small>` : '<small class="ok">Completo</small>'}</td></tr>`; };
@@ -37,11 +39,11 @@ export default ({ S }) => {
     el.innerHTML = `<div class="kpis k6">${kpi('Ativos no iMile', f.n(L.length))}${kpi('Motoristas', f.n(L.filter(m => m.funcao === 'motorista').length))}${kpi('Ajudantes', f.n(L.filter(m => m.funcao === 'ajudante').length))}${kpi('Com WhatsApp', f.n(L.filter(m => telefone(m).length >= 10).length))}${kpi('Cadastro incompleto', f.n(pend.length))}${kpi('Sincronizado', C.atualizado ? new Date(C.atualizado).toLocaleDateString('pt-BR') : '—')}</div>
       <div id="mt-run"></div>
       ${ed.size ? `<div class="aviso" role="status"><b>${ed.size} alteração(ões) não salvas</b>${[...ed.values()].some(x => Object.keys(x).some(k => k.startsWith('novo_'))) ? ' (inclui mudanças que vão para o iMile)' : ''}. <button class="btn pri xl" id="mt-salvar">Salvar</button> <button class="btn xl" id="mt-desf">Desfazer</button></div>` : ''}
-      ${card('Cadastro de motoristas', 'Sincroniza com o iMile às 12h e 20h. Nome, WhatsApp, veículo e CPF editados aqui são gravados no iMile; placa e função ficam no site.', `<div class="bsc" style="flex-wrap:wrap"><input id="mt-bs" class="inp" placeholder="Buscar nome, código ou placa…" value="${esc(busca)}" aria-label="Buscar motorista">${busca ? limpa('mt-bs') : ''}
+      ${card('Cadastro de motoristas', 'Sincroniza com o iMile às 12h e 20h. Nome, WhatsApp, veículo e CPF editados aqui são gravados no iMile; placa, função e "ajudante de" ficam no site.', `<div class="bsc" style="flex-wrap:wrap"><input id="mt-bs" class="inp" placeholder="Buscar nome, código ou placa…" value="${esc(busca)}" aria-label="Buscar motorista">${busca ? limpa('mt-bs') : ''}
           <label class="mut"><input type="checkbox" id="mt-pend"${soPend ? ' checked' : ''}> Só incompletos (${pend.length})</label><button class="btn" id="mt-sync">Sincronizar com iMile</button></div>
-        <div class="tw tw-b" id="mt-tab"><table><thead><tr><th>Nome (iMile)</th><th>CPF</th><th>WhatsApp</th><th>Função</th><th>Placa</th><th>Veículo</th><th>Situação</th></tr></thead><tbody>${lista.map(tr).join('') || `<tr><td colspan="7" class="vazio">${C.motoristas.length ? 'Nada encontrado.' : 'Clique em "Sincronizar com iMile" para trazer os motoristas.'}</td></tr>`}</tbody></table></div>
+        <div class="tw tw-b" id="mt-tab"><table><thead><tr><th>Código</th><th>Nome (iMile)</th><th>CPF</th><th>WhatsApp</th><th>Função</th><th>Ajudante de</th><th>Placa</th><th>Veículo</th><th>Situação</th></tr></thead><tbody>${lista.map(tr).join('') || `<tr><td colspan="9" class="vazio">${C.motoristas.length ? 'Nada encontrado.' : 'Clique em "Sincronizar com iMile" para trazer os motoristas.'}</td></tr>`}</tbody></table></div>
         <datalist id="mt-vei">${(C.veiculos?.length ? C.veiculos : VEICULOS).map(v => `<option value="${v}">`).join('')}</datalist>`, 'g12', botaoExcel('mt-xl', 'Cadastro de motoristas'))}`;
-    EXPORTA.set('mt-xl', () => ({ cab: ['Nome', 'Código', 'CPF', 'Telefone', 'Função', 'Placa', 'Veículo'], linhas: L.map(m => [m.nome, m.codigo, m.cpf || '', telefone(m), m.funcao, m.placa || '', m.veiculo || '']) }));
+    EXPORTA.set('mt-xl', () => ({ cab: ['Nome', 'Código', 'CPF', 'Telefone', 'Função', 'Ajudante de', 'Placa', 'Veículo'], linhas: L.map(m => [m.nome, m.codigo, m.cpf || '', telefone(m), m.funcao, L.find(x => x.codigo === m.ajudante_de)?.nome || '', m.placa || '', m.veiculo || '']) }));
     liga();
   }
 
