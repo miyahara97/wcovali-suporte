@@ -22,6 +22,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: publicar
@@ -53,6 +54,17 @@ jobs:
           cache: pip
           cache-dependency-path: tools/requisitos-nuvem.txt
 
+      - name: Aguardar o outro robo do iMile terminar
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          eu=$(gh api repos/${{ github.repository }}/actions/runs/${{ github.run_id }} -q .created_at)
+          for i in $(seq 1 120); do
+            n=$(gh api "repos/${{ github.repository }}/actions/workflows/acoes.yml/runs?status=in_progress&per_page=20" -q "[.workflow_runs[]|select(.created_at < \"$eu\")]|length")
+            [ "$n" = 0 ] && exit 0
+            sleep 10
+          done
       - name: Exportar coletas do iMile
         id: exportar
         if: github.event_name != 'push'
