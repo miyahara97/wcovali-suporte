@@ -5,7 +5,7 @@ import * as f from '../fmt.js';
 import { decifra } from '../auth.js';
 import { executa, acompanha } from '../acoes.js';
 import { carregaPeriodo, addDias, hoje } from '../coleta.js';
-import { localiza, coord, cepValido } from '../geo.js';
+import { localiza, coord, aprox, cepValido, semPosicao } from '../geo.js';
 import { criaMapa } from '../mapa.js';
 import { cor, norm, refoca, limpa, esc, card, grid, prog, botaoExcel, EXPORTA } from '../ui.js';
 
@@ -32,6 +32,7 @@ let mapa = null;
 export const sai = () => { if (mapa) { mapa.destroi(); mapa = null; } };
 
 export default ({ S }) => {
+  let fMot = '', fCid = '', fOri = '';   // filtros combinados: motorista, cidade e origem (base x roteirização inteligente)
   let B, media = new Map(), ordem = new Map(), camada = null, busca = '', alterados = new Map(), removidos = new Set(), sel = new Set(), mostrar = 200, alvo = [];
   setTimeout(carrega);
 
@@ -43,7 +44,8 @@ export default ({ S }) => {
       for (const r of ds.dia) { dias.add(r.d); media.set(String(r.s), (media.get(String(r.s)) || 0) + r.q); }
       for (const [k, v] of media) media.set(k, v / Math.max(1, dias.size)); } catch (e) { /* sem coletas: média fica — */ }
     document.getElementById('rz-mc').innerHTML = grid(card('Mapa da roteirização', '<span id="rz-st">Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta</span>',
-      '<div id="rz-map" role="img" aria-label="Mapa dos sellers por motorista e ordem de coleta"></div>', 'g12'));
+      '<div class="rz-mw"><div id="rz-map" role="img" aria-label="Mapa dos sellers por motorista e ordem de coleta"></div><aside id="rz-side" aria-label="Rotas por motorista"></aside></div>', 'g12'));
+    document.getElementById('rz-side').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; fMot = fMot === b.dataset.m ? '' : b.dataset.m; mostrar = 200; pinta(); };   // painel lateral = filtro por motorista
     pinta();
   }
   const atual = () => B.sellers.filter(r => !removidos.has(chave(r))).map(r => alterados.get(chave(r)) || r)
@@ -58,7 +60,14 @@ export default ({ S }) => {
     const validos = new Set(B.motoristas), base = atual();
     const L = base.map(r => validos.has(r.motorista) ? r : { ...r, motorista: proximos(r, base, validos, 1)[0] || r.motorista, intel: true });
     const ultimo = new Map(); for (const h of B.hist) ultimo.set(h.vendedor, h);
-    const q = norm(busca), lista = L.filter(r => !q || norm(CAMPOS.map(c => r[c]).join(' ')).includes(q));
+    const q = norm(busca), ord = (a, b) => a.localeCompare(b, 'pt-BR'), mots = [...new Set(L.map(r => r.motorista).filter(Boolean))].sort(ord), cids = [...new Set(L.map(r => r.cidade).filter(Boolean))].sort(ord);
+    const lista = L.filter(r => (!fMot || r.motorista === fMot) && (!fCid || r.cidade === fCid) && (!fOri || (fOri === 'intel') === !!r.intel) && (!q || norm(CAMPOS.map(c => r[c]).join(' ')).includes(q)));
+    const opt = (v, atual) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(v)}</option>`;
+    const ativos = [busca && ['b', `Busca: ${busca}`], fMot && ['m', `Motorista: ${fMot}`], fCid && ['c', `Cidade: ${fCid}`], fOri && ['o', fOri === 'intel' ? 'Só roteirização inteligente' : 'Só base']].filter(Boolean);
+    const filtros = `<div class="rz-fb"><select id="rz-fm" class="inp" aria-label="Filtrar por motorista"><option value="">Todos os motoristas</option>${mots.map(m => opt(m, fMot)).join('')}</select>
+      <select id="rz-fc" class="inp" aria-label="Filtrar por cidade"><option value="">Todas as cidades</option>${cids.map(c => opt(c, fCid)).join('')}</select>
+      <select id="rz-fo" class="inp" aria-label="Filtrar por origem do motorista"><option value="">Base e inteligente</option><option value="base"${fOri === 'base' ? ' selected' : ''}>Só base</option><option value="intel"${fOri === 'intel' ? ' selected' : ''}>Só roteirização inteligente</option></select>
+      ${ativos.map(([k, t]) => `<span class="fa">${esc(t)}<button type="button" data-fx="${k}" aria-label="Remover filtro ${esc(t)}">✕</button></span>`).join('')}${ativos.length ? '<button type="button" class="btn xl" id="rz-lf">Limpar filtros</button>' : ''}</div>`;
     const vis = lista.slice(0, mostrar), todos = vis.length && vis.every(r => sel.has(chave(r)));
     const tr = r => { const k = chave(r), h = ultimo.get(r.vendedor);
       return `<tr data-k="${esc(k)}" tabindex="0" class="${r.intel ? 'intel' : ''}${sel.has(k) ? ' sel' : ''}"><td class="ck"><input type="checkbox" data-ck${sel.has(k) ? ' checked' : ''} aria-label="Selecionar ${esc(r.vendedor)}"></td>
@@ -78,8 +87,8 @@ export default ({ S }) => {
 
     desenhaMapa(L, validos, lista); // ordem é calculada antes do primeiro await
     el.innerHTML = `<div id="rz-run"></div>
-      ${grid(card('Base de Roteirização', 'Clique nas linhas para selecionar e use Trocar motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
-          ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></span>` : ''}</div>
+      ${grid(card('Base de Roteirização', 'Clique nas linhas para selecionar e use Trocar motorista: salva na hora e vale no forecast do próximo dia', `<div class="bsc"><input id="rz-bs" class="inp" placeholder="Buscar vendedor, endereço, cidade, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar na base">${busca ? limpa('rz-bs') : ''}<span class="mut">${f.n(lista.length)} de ${f.n(L.length)} sellers · ${f.n(L.filter(r => r.intel).length)} por roteirização inteligente</span>
+          ${sel.size ? `<span class="rz-sel"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></span>` : ''}</div>${filtros}
           <div class="tw tw-b" id="rz-tab"><table class="rz-t"><colgroup><col style="width:40px"><col style="width:24%"><col><col style="width:100px"><col style="width:70px"><col style="width:90px"><col style="width:26%"></colgroup><thead><tr><th class="ck"><input type="checkbox" id="rz-all"${todos ? ' checked' : ''} aria-label="Selecionar todos"></th><th>Vendedor</th><th>Endereço</th><th>CEP</th><th class="c" title="Posição na ordem de coleta do motorista">Ordem</th><th class="c" title="Pacotes por dia nas últimas duas semanas">Média de duas semanas</th><th>Motorista</th></tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="7" class="vazio">Nada encontrado.</td></tr>'}</tbody></table>${sel.size ? `<div class="rz-bar"><b>${sel.size} selecionado(s)</b> <button class="btn pri xl" data-trs>Trocar motorista</button> <button class="btn xl" data-rm>Remover</button> <button class="btn xl" data-lp>Limpar</button></div>` : ''}${lista.length > mostrar ? `<button class="btn mais" id="rz-mais">Mostrar mais (${f.n(lista.length - mostrar)})</button>` : ''}</div>`, 'g12', botaoExcel('rz-xl', 'Base de Roteirização')))}
       <dialog id="rz-dlg" class="rz-dlg"><form method="dialog"><header><b id="rz-dt"></b><button class="btn xl" value="x" aria-label="Fechar">✕</button></header>
         <label class="rz-lp">${LUPA}<input id="rz-q" class="inp" placeholder="Buscar motorista…" aria-label="Buscar motorista" autocomplete="off"></label><div id="rz-op"></div></form></dialog>`;
@@ -89,20 +98,23 @@ export default ({ S }) => {
   }
 
   async function desenhaMapa(L0, validos, lista) {
-    if (busca !== ultBusca) { ajustar = true; ultBusca = busca; } ult = [L0, validos, lista];
+    const assina = [busca, fMot, fCid, fOri].join('|');   // filtro mudou: reenquadra o mapa (só os pinos são refeitos, o mapa fica)
+    if (assina !== ultBusca) { ajustar = true; ultBusca = assina; }
     const mots = [...new Set(L0.map(r => r.motorista))].filter(m => validos.has(m)).sort(), cores = new Map(mots.map((m, i) => [m, cor(i)]));
     // ordem de coleta de todos (a coluna da tabela vale mesmo com o mapa filtrado)
     const por = new Map(); ordem = new Map();
     const sem = new Map();
     const vistos = new Map();   // CEPs com a mesma coordenada: espalha em espiral para nenhum pino ficar escondido
     const espalha = c => { if (!c) return c; const k = c[0].toFixed(5) + ',' + c[1].toFixed(5), n = vistos.get(k) || 0; vistos.set(k, n + 1); if (!n) return c; const t = n * 2.399963, d = .0009 * Math.sqrt(n); return [c[0] + Math.sin(t) * d, c[1] + Math.cos(t) * d]; };
-    for (const r of L0) { const ll = espalha(coord(cepValido(r.cep))), g = ll ? por : sem; (g.get(r.motorista) || g.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 }); }
+    const apx = new Map();   // sellers cujo CEP só tem o centro da cidade: um círculo por cidade, fora da rota
+    for (const r of L0) { const cp = cepValido(r.cep), ll = espalha(coord(cp)), g = ll ? por : sem; (g.get(r.motorista) || g.set(r.motorista, []).get(r.motorista)).push({ r, ll, q: media.get(String(r.id)) || 0 });
+      const a = !ll && aprox(cp); if (a) (apx.get(a.join(',')) || apx.set(a.join(','), { ll: a, rs: [] }).get(a.join(','))).rs.push(r); }
     const rotas = [...new Set([...por.keys(), ...sem.keys()])].map(m => { const o = ordena(por.get(m) || []), fim = (sem.get(m) || []).sort((a, b) => cepN(a.r) - cepN(b.r));
       [...o, ...fim].forEach((p, i) => ordem.set(chave(p.r), i + 1)); return { m, o }; });
     const el = document.getElementById('rz-map'); if (!el || criando) return;
-    if (!mapa) { criando = true; mapa = await criaMapa(el, true); criando = false; if (!mapa) return; camada = window.L.layerGroup().addTo(mapa.mapa); mapa.mapa.on('zoomend', () => desenhaMapa(...ult)); ajustar = true; }
+    if (!mapa) { criando = true; mapa = await criaMapa(el, true); criando = false; if (!mapa) return; camada = window.L.layerGroup().addTo(mapa.mapa); ajustar = true; }   // sem redesenho a cada zoom: o Leaflet já escala os pinos
     camada.clearLayers();
-    const z = mapa.mapa.getZoom(), mostra = new Set(lista.map(chave)), vis = rotas.map(x => ({ m: x.m, o: x.o.filter(p => mostra.has(chave(p.r))), tot: x.o.length })).filter(x => x.o.length);
+    const mostra = new Set(lista.map(chave)), vis = rotas.map(x => ({ m: x.m, o: x.o.filter(p => mostra.has(chave(p.r))), tot: x.o.length })).filter(x => x.o.length);
     const W = window.L;
     for (const { m, o, tot } of vis) {
       const c = cores.get(m) || '#888';
@@ -111,15 +123,32 @@ export default ({ S }) => {
       o.forEach((p, j) => { const i = ordem.get(chave(p.r)) - 1;
         const html = `<b>${esc(p.r.vendedor)}</b><br>${esc(m)} · parada ${i + 1} de ${tot}<br>${esc(p.r.endereco)}<br>${esc(p.r.bairro)} · ${esc(p.r.cidade)} · CEP ${esc(p.r.cep)}<br>Média de duas semanas: ${p.q ? f.n(Math.round(p.q)) : '—'} pacotes/dia` + (j ? `<br>${f.n1(km(o[j - 1].ll, p.ll))} km da parada anterior` : '');
         const mk = W.marker(p.ll, { icon: W.divIcon({ className: 'rz-pin', html: `<span style="background:${c}">${i + 1}</span>`, iconSize: [18, 18] }) });
-        mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(z + 2, 15), { duration: .6 })).addTo(camada);
+        mk.bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' }).on('click', () => mapa.mapa.flyTo(p.ll, Math.max(mapa.mapa.getZoom() + 2, 15), { duration: .6 })).addTo(camada);
       });
     }
-    const pts = vis.flatMap(x => x.o.map(p => p.ll));
+    const apPts = []; let apN = 0;
+    for (const { ll, rs } of apx.values()) {
+      const v = rs.filter(r => mostra.has(chave(r))); if (!v.length) continue;
+      apPts.push(ll); apN += v.length;
+      const pm = new Map(); v.forEach(r => pm.set(r.motorista, (pm.get(r.motorista) || 0) + 1)); const top = [...pm].sort((a, b) => b[1] - a[1]);
+      const html = `<b>${f.n(v.length)} seller(s) · posição aproximada</b><br>Centro de ${esc(v[0].cidade || 'cidade')}: o CEP não tem coordenada própria.<br>${top.slice(0, 5).map(([m, n]) => `${esc(m || 'sem motorista')}: ${n}`).join('<br>')}${top.length > 5 ? `<br>+${top.length - 5} motorista(s)` : ''}<br><i>Clique para filtrar esta cidade</i>`;
+      W.marker(ll, { icon: W.divIcon({ className: 'rz-apx', html: `<span>${v.length}</span>`, iconSize: [34, 34] }) }).bindTooltip(html, { sticky: true, direction: 'auto', opacity: 1, className: 'mp-tip' })
+        .on('click', () => { if (v[0].cidade) { fCid = v[0].cidade; mostrar = 200; pinta(); } }).addTo(camada);
+    }
+    const pts = [...vis.flatMap(x => x.o.map(p => p.ll)), ...apPts];
     if (pts.length && ajustar) { ajustar = false; mapa.mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); }
     const ceps = L0.map(r => cepValido(r.cep)).filter(Boolean), st = document.getElementById('rz-st');
-    if (!geoIniciado) { geoIniciado = true; localiza(ceps, (feito, total) => { if (st) st.textContent = feito < total ? `Localizando endereços ${feito}/${total}…` : 'Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta'; ajustar = feito >= total; pinta(); }); }
+    const sp = semPosicao(ceps);
+    if (st && !localizando) st.textContent = DICA + (sp ? ` · ${f.n(sp)} CEP(s) só com posição aproximada (círculo cinza = centro da cidade, sem rota)` : '');
+    if (!geoIniciado) { geoIniciado = true; localiza(ceps, (feito, total) => { localizando = feito < total ? `Localizando endereços ${feito}/${total}…` : ''; if (st) st.textContent = localizando || DICA; ajustar = feito >= total; pinta(); }); }
+    const side = document.getElementById('rz-side');   // painel lateral: um botão por motorista (cor do mapa, nº de sellers); clicar filtra tabela e mapa
+    if (side) { const tot = new Map(); for (const r of L0) tot.set(r.motorista, (tot.get(r.motorista) || 0) + 1);
+      side.innerHTML = `<h4>Rotas por motorista</h4><p class="mut">${f.n(vis.reduce((t, x) => t + x.o.length, 0))} pontos exatos${apN ? ` · ${f.n(apN)} só por cidade` : ''} · clique para filtrar</p>`
+        + [...tot].filter(([m]) => m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+          .map(([m, n]) => `<button type="button" class="rz-r${m === fMot ? ' on' : ''}" data-m="${esc(m)}"><i style="background:${cores.get(m) || '#888'}"></i><span>${esc(m)}</span><b>${n}</b></button>`).join(''); }
   }
-  let ajustar = false, geoIniciado = false, criando = false, ult, ultBusca = '';
+  const DICA = 'Roda do mouse aproxima onde o cursor está · clique numa bolinha para aproximar · número = ordem de coleta';
+  let ajustar = false, geoIniciado = false, criando = false, localizando = '', ultBusca = '';
 
   function salva(set, del) {
     const box = document.getElementById('rz-run'); box.className = 'aviso'; box.textContent = 'Salvando na base…';
@@ -131,6 +160,12 @@ export default ({ S }) => {
   function liga(L, vis, validos) {
     const $ = id => document.getElementById(id), achar = k => L.find(r => chave(r) === k), dlg = $('rz-dlg');
     let t; $('rz-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; mostrar = 200; pinta(); refoca('rz-bs'); }, 250); };
+    const refiltra = () => { mostrar = 200; pinta(); };
+    $('rz-fm').onchange = e => { fMot = e.target.value; refiltra(); };
+    $('rz-fc').onchange = e => { fCid = e.target.value; refiltra(); };
+    $('rz-fo').onchange = e => { fOri = e.target.value; refiltra(); };
+    if ($('rz-lf')) $('rz-lf').onclick = () => { busca = fMot = fCid = fOri = ''; refiltra(); };
+    for (const b of document.querySelectorAll('#rz [data-fx]')) b.onclick = () => { const k = b.dataset.fx; if (k === 'b') busca = ''; else if (k === 'm') fMot = ''; else if (k === 'c') fCid = ''; else fOri = ''; refiltra(); };
     $('rz-all').onchange = e => { for (const r of vis) e.target.checked ? sel.add(chave(r)) : sel.delete(chave(r)); pinta(); };
 
     const opcoes = () => {

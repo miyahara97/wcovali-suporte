@@ -435,8 +435,12 @@ def acao_usuarios(p, raw):
     por = {u["login"]: u for u in D["users"]}
     for u in p.get("set") or []:
         login = re.sub(r"\s+", "", str(u.get("login", ""))).lower()
-        if not login or u.get("role") not in ("admin", "colaborador", "ajudante", "motorista") or not isinstance(u.get("p"), dict):
+        if not login or u.get("role") not in ("admin", "colaborador", "ajudante", "motorista") or not isinstance(u.get("p"), dict) or not {"iv", "ct"} <= u["p"].keys():
             raise ValueError(f"Acesso invalido: {login!r}")
+        if u.get("novo") and login in por:   # cadastro novo nunca sobrescreve (nem troca a senha de) um acesso que ja existe
+            raise ValueError(f"Usuario ja existe: {login}")
+        if (u.get("novo") or login not in por) and not re.fullmatch(r"[a-z0-9._-]{3,32}", login):
+            raise ValueError(f"Usuario invalido (3 a 32 caracteres: letras minusculas, numeros, ponto, hifen ou _): {login!r}")
         campos = {"role": u["role"], "active": bool(u.get("active")), "p": u["p"]}
         if u.get("key"):
             campos.update(salt=u["salt"], iv=u["iv"], key=u["key"], _troca=False)

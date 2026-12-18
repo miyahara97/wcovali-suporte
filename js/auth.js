@@ -9,6 +9,7 @@ const SK = 'wc_sessao', SELK = 'wc_sellers', KEYK = 'wc_chave', TK = 'wc_tentati
 const b2u = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 const u2b = u => btoa(String.fromCharCode(...u));
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+const digitos = s => String(s || '').replace(/\D/g, '');
 const ler = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* armazenamento bloqueado: segue sem sessão salva */ } };
 const fimDoDia = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
@@ -50,12 +51,12 @@ async function cifra(k, bytes) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   return { iv: u2b(iv), ct: u2b(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, bytes))) };
 }
-export async function cifraAcesso({ login, nome, tel, role, ativo, senha }) {
+export async function cifraAcesso({ login, nome, tel, codigo, role, ativo, senha }) {
   const raw = b2u(localStorage.getItem(KEYK) || '');
   if (raw.length !== 32) throw new Error('Sessão sem chave dos dados: entre de novo.');
   if (!ROLES.includes(role)) throw new Error('Perfil inválido.');
   const dk = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
-  const u = { login: norm(login), role, active: !!ativo, p: await cifra(dk, enc.encode(JSON.stringify({ name: nome, tel: tel || '' }))) };
+  const u = { login: norm(login), role, active: !!ativo, p: await cifra(dk, enc.encode(JSON.stringify({ name: nome, tel: digitos(tel), ...(codigo ? { codigo: String(codigo) } : {}) }))) };
   if (senha) {
     const D = await getJSON('data/users.json'), salt = crypto.getRandomValues(new Uint8Array(16));
     const b = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveKey']);
@@ -106,7 +107,7 @@ async function monta(raw, u, D) {
       baixa[2].then(j => j ? abre(raw, j).catch(() => []) : []),
       u.role === 'admin' ? Promise.all(D.users.map(async x => {
         const base = { login: x.login, role: x.role, ativo: x.active !== false };
-        try { const p = await abre(raw, x.p); return { ...base, nome: p.name || x.login, tel: p.tel || '' }; } catch (e) { return { ...base, nome: x.login, tel: '' }; }
+        try { const p = await abre(raw, x.p); return { ...base, nome: p.name || x.login, tel: p.tel || '', codigo: p.codigo || '' }; } catch (e) { return { ...base, nome: x.login, tel: '' }; }
       })) : [],
     ]);
     const s = { v: VERSAO, login: u.login, role: u.role, nome: perfil.name || u.login, avisos, escalas, usuarios, exp: fimDoDia() };

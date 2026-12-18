@@ -1,5 +1,5 @@
 /* Casca do portal: menu lateral, barra superior e carregamento de cada tela sob demanda (import dinâmico). */
-import { NAV, ACC, ROLE } from './acesso.js';
+import { NAV, ACC, ROLE, GRUPO } from './acesso.js';
 import { $, esc, icone, paleta, exporta } from './ui.js';
 import { limpa } from './charts.js';
 import { indiceDados } from './coleta.js';
@@ -53,7 +53,18 @@ document.addEventListener('click', e => {
   const k = t.closest('[id]')?.id || idTab(t), o = ORD.get(k), dir = o && o.i === th.cellIndex ? -o.dir : 1;
   ORD.set(k, { i: th.cellIndex, dir }); ordenaTab(tb, th.cellIndex, dir);
 });
-new MutationObserver(() => { for (const [k, o] of ORD) { const t = document.getElementById(k)?.querySelector('table'); if (t?.tBodies[0] && t.dataset.ord !== String(t.tBodies[0].rows.length) + o.i + o.dir) { t.dataset.ord = String(t.tBodies[0].rows.length) + o.i + o.dir; ordenaTab(t.tBodies[0], o.i, o.dir); } } })
+/* Celular: cada linha de tabela vira um cartão "rótulo: valor" (o rótulo vem do cabeçalho da coluna; o CSS está em app.css).
+   Só trabalha em tela estreita; linhas já rotuladas são puladas. */
+const estreito = matchMedia('(max-width:700px)');
+function rotula() {
+  if (!estreito.matches) return;
+  for (const t of document.querySelectorAll('#view .tw table')) {
+    const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); if (!h.length || !t.tBodies[0]) continue;
+    for (const tr of t.tBodies[0].rows) if (!tr.dataset.r) { tr.dataset.r = 1; [...tr.cells].forEach((c, i) => { if (!c.dataset.l && c.colSpan < 2 && h[i]) c.dataset.l = h[i]; }); }
+  }
+}
+estreito.addEventListener('change', rotula);
+new MutationObserver(() => { rotula(); for (const [k, o] of ORD) { const t = document.getElementById(k)?.querySelector('table'); if (t?.tBodies[0] && t.dataset.ord !== String(t.tBodies[0].rows.length) + o.i + o.dir) { t.dataset.ord = String(t.tBodies[0].rows.length) + o.i + o.dir; ordenaTab(t.tBodies[0], o.i, o.dir); } } })
   .observe(document.body, { childList: true, subtree: true });
 
 export function inicia(sessao) {
@@ -61,7 +72,8 @@ export function inicia(sessao) {
   S.sellers = auth.sellers();
   const app = $('#app');
   app.innerHTML = `<a class="skip" href="#view">Pular para o conteúdo</a>
-<aside class="rail" aria-label="Navegação"><img class="rail-logo" src="assets/icone.webp" alt="WCOVALI" width="40" height="40"><nav>${NAV.filter(n => permitidas().includes(n[0])).map(n => `<button data-v="${n[0]}">${icone(n[0])}<span>${n[1]}</span></button>`).join('')}</nav></aside>
+<aside class="rail" aria-label="Navegação"><img class="rail-logo" src="assets/icone.webp" alt="WCOVALI" width="40" height="40"><nav>${NAV.filter(n => permitidas().includes(n[0])).map((n, i, a) => { const novo = !i || GRUPO[a[i - 1][0]] !== GRUPO[n[0]];
+    return (novo ? `<small class="rail-gl">${GRUPO[n[0]]}</small>` : '') + `<button data-v="${n[0]}" title="${n[1]}"${novo && i ? ' class="g-ini"' : ''}>${icone(n[0])}<span>${n[1]}</span></button>`; }).join('')}</nav></aside>
 <div class="main"><header class="top"><div><div class="kicker">Torre de controle · ${esc(ROLE[S.role])}</div><h1 id="ttl"></h1></div>
 <div class="top-r"><span class="upd"><i></i><span id="upd">Carregando…</span></span>
 <div class="usr"><span class="av">${esc(S.login.slice(0, 1).toUpperCase())}</span><b>${esc(S.login)}</b><button class="btn" id="sair">Sair</button></div></div></header>

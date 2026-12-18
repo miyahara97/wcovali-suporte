@@ -7,12 +7,12 @@ import { norm, refoca, limpa, icone, esc, card, botaoExcel, EXPORTA } from '../u
 import * as R from '../report.js';
 
 const OVK = 'wc_fc_overrides';
-const kpi = (l, v, s = '') => `<div class="card kpi"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s}</span></div></div>`;
+const kpi = (l, v, s = '', c = '') => `<div class="card kpi ${c}"><small>${l}</small><b>${v}</b><div class="row"><span class="sub">${s}</span></div></div>`;
 const $id = id => document.getElementById(id);
 const lerOv = dia => { try { const o = JSON.parse(localStorage.getItem(OVK)); return o && o.dia === dia ? o.m : {}; } catch (e) { return {}; } };
 
 export default ({ S }) => {
-  let fc, ov = {}, busca = '', sel = new Set(), CAD = new Map(), fila = [], enviados = new Set();
+  let soNovos = false, fc, ov = {}, busca = '', sel = new Set(), CAD = new Map(), fila = [], enviados = new Set();
   const salvaOv = () => localStorage.setItem(OVK, JSON.stringify({ dia: fc.hoje, m: ov }));
   const mot = s => ov[s.chave] || s.motorista;
   setTimeout(carrega);
@@ -38,20 +38,22 @@ export default ({ S }) => {
     const bloqueio = !verde ? `A COLETA GERAL não tem a data de hoje (última: ${f.dataBR(fc.ultimaData || '----')}): atribuição bloqueada.`
       : k.semMot.length ? `${k.semMot.length} seller(s) com pacotes sem motorista válido (no topo da tabela): defina para liberar a atribuição.` : '';
     const comTel = new Set(k.C.map(c => c.m).filter(m => R.telefone(R.acha(CAD, m) || {})));
-    const q = norm(busca), linhas = k.L.filter(s => !q || norm(`${s.vendedor} ${s.id} ${s.endereco} ${s.bairro} ${s.cidade} ${s.cep} ${s.m}`).includes(q))
+    const nNovos = k.L.filter(s => s.novo).length;
+    const q = norm(busca), linhas = k.L.filter(s => (!soNovos || s.novo) && (!q || norm(`${s.vendedor} ${s.id} ${s.endereco} ${s.bairro} ${s.cidade} ${s.cep} ${s.m}`).includes(q)))
       .sort((a, b) => (k.validos.has(a.m) ? 1 : 0) - (k.validos.has(b.m) ? 1 : 0) || b.n - a.n);
-    const tr = s => `<tr><td><input type="checkbox" data-sel="${esc(s.chave)}"${sel.has(s.chave) ? ' checked' : ''} aria-label="Selecionar ${esc(s.vendedor)}"></td>
-      <td><b>${esc(s.vendedor)}</b>${s.novo ? ' <span class="chip warn">NOVO</span>' : ''}<small class="mut">${esc(s.id)}</small></td>
+    const tr = s => `<tr${s.novo ? ' class="novo"' : ''}><td><input type="checkbox" data-sel="${esc(s.chave)}"${sel.has(s.chave) ? ' checked' : ''} aria-label="Selecionar ${esc(s.vendedor)}"></td>
+      <td>${s.novo ? '<span class="chip novo" title="Seller que ainda não está na base de roteirização">✦ Novo seller</span><br>' : ''}<b>${esc(s.vendedor)}</b><small class="mut">${esc(s.id)}</small></td>
       <td>${esc(s.endereco)}<small class="mut">${esc([s.bairro, s.cidade, s.cep].filter(Boolean).join(' · '))}</small></td>
       <td class="num r"><b>${f.n(s.n)}</b></td>
       <td><input class="inp" list="fc-mots" data-mot="${esc(s.chave)}" value="${esc(s.m)}" title="${esc(s.m)}" aria-label="Motorista de ${esc(s.vendedor)}">${!k.validos.has(s.m) && s.n ? '<small class="ruim">Fora da lista WCL</small>' : s.alt ? `<small class="mut">Base: ${esc(s.base || 'sem motorista')}</small>` : s.auto ? `<small class="wn">Por proximidade: ${esc(s.sug.de)}</small>` : ''}</td>
       <td class="r">${s.m && s.n ? `<button class="btn ic" data-wa="${esc(s.m)}" title="${comTel.has(s.m) ? 'Copiar a rota de ' + esc(s.m) + ' e abrir o WhatsApp dele' : 'Copiar a rota de ' + esc(s.m) + ' (sem telefone no cadastro)'}" aria-label="Rota de ${esc(s.m)}">${icone(enviados.has(s.m) ? 'feito' : comTel.has(s.m) ? 'enviar' : 'copiar')}</button>` : ''}</td></tr>`;
 
-    el.innerHTML = `<div class="kpis k6">${kpi('Sellers hoje', f.n(k.L.length))}${kpi('Pacotes', f.n(k.pac))}${kpi('Motoristas', f.n(k.C.length), 'média ' + f.n(Math.round(k.media)) + ' pac.')}${kpi('Sellers novos', f.n(k.L.filter(s => s.novo).length))}${kpi('Roteirizados auto', f.n(nAuto))}${kpi('Sem motorista', f.n(k.semMot.length))}</div>
+    el.innerHTML = `<div class="kpis k6">${kpi('Sellers hoje', f.n(k.L.length))}${kpi('Pacotes', f.n(k.pac))}${kpi('Motoristas', f.n(k.C.length), 'média ' + f.n(Math.round(k.media)) + ' pac.')}${kpi('✦ Sellers novos', f.n(nNovos), nNovos ? 'fora da base de roteirização' : 'nenhum hoje', 'novo')}${kpi('Roteirizados auto', f.n(nAuto))}${kpi('Sem motorista', f.n(k.semMot.length))}</div>
       <div class="${bloqueio ? 'aviso' : 'demo'}" role="status"><b>${verde ? 'Planilha atualizada hoje' : 'Sem atualização de hoje'}</b> (${f.dataBR(fc.hoje)}) · forecast gerado ${new Date(fc.atualizado).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${bloqueio ? ` · <b class="ruim">${esc(bloqueio)}</b>` : ''} <button class="btn xl" id="fc-atu">Atualizar agora</button></div>
       <div id="fc-run"></div>
       ${card('Sellers do dia', 'Edite o motorista na linha. Rota: copia a imagem do motorista e, com telefone cadastrado, abre o WhatsApp dele.', `<div class="fc-bar">
           <input id="fc-bs" class="inp" placeholder="Buscar vendedor, endereço, CEP ou motorista…" value="${esc(busca)}" aria-label="Buscar seller">${busca ? limpa('fc-bs') : ''}<span class="mut">${f.n(linhas.length)} sellers</span>
+          <button class="btn xl${soNovos ? ' sel' : ''}" id="fc-nov" aria-pressed="${soNovos}" title="Mostrar só os sellers novos (fora da base de roteirização)"${nNovos || soNovos ? '' : ' disabled'}>✦ Só novos (${nNovos})</button>
           <span class="fc-sep" aria-hidden="true"></span>
           <button class="btn pri xl" id="fc-atr"${bloqueio ? ' disabled' : ''}>Atribuir ${f.n(k.pac)}</button>
           <span class="fc-sep" aria-hidden="true"></span>
@@ -89,6 +91,7 @@ export default ({ S }) => {
     if ($id('fc-prox')) $id('fc-prox').onclick = async () => { await envia(fila.shift(), true); pinta(); };
     if ($id('fc-parar')) $id('fc-parar').onclick = () => { fila = []; pinta(); };
     const $ = id => document.getElementById(id);
+    $('fc-nov').onclick = () => { soNovos = !soNovos; pinta(); };
     let t; $('fc-bs').oninput = e => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; pinta(); refoca('fc-bs'); }, 250); };
     $('fc-tab').onchange = e => {
       const c = e.target.dataset;
